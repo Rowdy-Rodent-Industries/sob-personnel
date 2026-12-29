@@ -1,28 +1,134 @@
 <!doctype html>
 <html lang="en">
+
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark"><meta name="description" content="Special Operations Brigade personnel management portal">
-<title>SOB | Republic Command</title>
-<link rel="stylesheet" href="./assets/css/style.css">
-<script defer src="./assets/js/data.js"></script>
-<script defer src="./assets/js/app.js"></script>
+    <!-- Basic page information -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="Special Operations Brigade personnel management portal">
+
+    <title>SOB | Republic Command</title>
+
+    <!-- Styles and JavaScript: data must load before the application. -->
+    <link rel="stylesheet" href="./assets/css/style.css">
+    <script defer src="./assets/js/data.js"></script>
+    <script defer src="./assets/js/app.js"></script>
 </head>
+
 <body>
-<a class="skip" href="#content">Skip to content</a>
-<div class="layout">
-<aside id="sidebar" class="sidebar">
-<a class="brand" href="#home"><span class="crest">SOB</span><span><strong>REPUBLIC</strong><small>COMMAND PORTAL</small></span></a>
-<button id="nav-close" class="nav-close" aria-label="Close navigation">Close navigation ×</button>
-<nav id="nav" aria-label="Main navigation"></nav>
-<div class="side-footer"><span class="status-dot"></span> Demo environment<small>Fictional records · v0.3.1</small></div>
-</aside>
-<div class="workspace">
-<header class="topbar"><div class="breadcrumb"><button id="menu-toggle" class="menu-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button><span>COMMAND</span> / <strong id="breadcrumb">Home</strong></div><div class="account"><span class="avatar small">CT</span><div class="account-name"><strong>Demo operator</strong><small id="access-label">Member access</small></div><label class="sr-only" for="role">Demo role</label><select id="role"><option value="member">Member</option><option value="staff">Staff</option><option value="admin">Administrator</option></select></div></header>
-<main id="content" tabindex="-1"></main>
-<footer>SOB PERSONNEL MANAGEMENT · FRONTEND PROTOTYPE · NO LIVE CONNECTION</footer>
-</div>
-</div>
-<dialog id="dialog"><form id="edit-form"><div class="dialog-heading"><h2 id="dialog-title"></h2><button type="button" class="close" aria-label="Close">×</button></div><div id="dialog-fields"></div><p id="form-error" role="alert" class="form-error"></p><div class="dialog-actions"><button type="button" class="close">Cancel</button><button class="primary" type="submit">Save demo record</button></div></form></dialog>
-<div role="status" id="toast" class="toast" hidden></div>
-</body></html>
+    <!-- Keyboard-accessible shortcut to the main page content. -->
+    <a class="skip" href="#content">Skip to content</a>
+
+    <!-- =========================================================
+         Main layout: navigation sidebar + workspace
+         ========================================================= -->
+    <div class="layout">
+
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar">
+
+            <!-- Portal branding and link to the home page -->
+            <a class="brand" href="#home">
+                <span class="crest">SOB</span>
+                <span>
+                    <strong>REPUBLIC</strong>
+                    <small>COMMAND PORTAL</small>
+                </span>
+            </a>
+
+            <!-- Only shown when using the mobile navigation. -->
+            <button id="nav-close" class="nav-close" aria-label="Close navigation">
+                Close navigation ×
+            </button>
+
+            <!-- app.js generates the menu here based on the preview role. -->
+            <nav id="nav" aria-label="Main navigation"></nav>
+
+            <!-- Development environment information -->
+            <div class="side-footer">
+                <span class="status-dot"></span> Demo environment
+                <small>Fictional records · v0.4</small>
+            </div>
+
+        </aside>
+
+        <!-- Main workspace -->
+        <div class="workspace">
+
+            <!-- Top bar: selected page and demo account -->
+            <header class="topbar">
+
+                <div class="breadcrumb">
+                    <button id="menu-toggle"
+                            class="menu-toggle"
+                            aria-label="Toggle navigation"
+                            aria-expanded="false">☰</button>
+                    <span>COMMAND</span> / <strong id="breadcrumb">Home</strong>
+                </div>
+
+                <div class="account">
+                    <span class="avatar small">CT</span>
+
+                    <div class="account-name">
+                        <strong>Demo operator</strong>
+                        <small id="access-label">Member access</small>
+                    </div>
+
+                    <!-- Preview only: this is not real authentication. -->
+                    <label class="sr-only" for="role">Demo role</label>
+                    <select id="role">
+                        <option value="member">Member</option>
+                        <option value="recruiter">Recruiter</option>
+                        <option value="trainer">Trainer</option>
+                        <option value="proctor">Proctor</option>
+                        <option value="leadership">Leadership</option>
+                        <option value="admin">Administrator</option>
+                    </select>
+                </div>
+
+            </header>
+
+            <!-- app.js inserts the selected page here.
+                 Home, ORBAT, Personnel, Dossier, etc. share this shell. -->
+            <main id="content" tabindex="-1"></main>
+
+            <footer>
+                SOB PERSONNEL MANAGEMENT · FRONTEND PROTOTYPE · NO LIVE CONNECTION
+            </footer>
+
+        </div>
+    </div>
+
+    <!-- =========================================================
+         Shared editing dialog: personnel, attendance, training,
+         examinations, awards and operation statistics
+         ========================================================= -->
+    <dialog id="dialog">
+        <form id="edit-form">
+
+            <div class="dialog-heading">
+                <h2 id="dialog-title"></h2>
+                <button type="button" class="close" aria-label="Close">×</button>
+            </div>
+
+            <!-- app.js generates the fields for the selected record. -->
+            <div id="dialog-fields"></div>
+
+            <!-- Validation feedback -->
+            <p id="form-error" role="alert" class="form-error"></p>
+
+            <!-- Form actions -->
+            <div class="dialog-actions">
+                <button type="button" class="close">Cancel</button>
+                <button class="primary" type="submit">Save demo record</button>
+            </div>
+
+        </form>
+    </dialog>
+
+    <!-- Temporary confirmation messages generated by app.js. -->
+    <div role="status" id="toast" class="toast" hidden></div>
+</body>
+
+</html>

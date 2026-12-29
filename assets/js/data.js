@@ -1,41 +1,103 @@
 // Demo data only. Never place real member information or secrets in this file.
 window.SOB_DEMO = {
- members:[
- ['Atlas','Major','Brigade HQ','Brigade Commander','Active','S-1 · Personnel'],
- ['Echo','First Lieutenant','Alpha Company / 1st Platoon','Platoon Leader','Active','S-3 · Operations'],
- ['Vex','First Lieutenant','Alpha Company / 2nd Platoon','Platoon Leader','Active',''],
- ['Cipher','Sergeant','Bravo Company / 1st Platoon','Squad Leader','Active','S-4 · Logistics'],
- ['Warden','Sergeant','Bravo Company / 2nd Platoon','Squad Leader','Active',''],
- ['Rook','Sergeant','ARC Detachment','Squad Leader','Active','S-7 · Training'],
- ['Nova','Sergeant','Support Detachment','Squad Leader','Active',''],
- ['Flint','Lance Corporal','Alpha Company / 1st Platoon','Rifleman','Active',''],
- ['Sable','Corporal','Alpha Company / 2nd Platoon','Medic','Active',''],
- ['Havoc','Corporal','ARC Detachment','Recon Specialist','Active',''],
- ['Cinder','Trooper','Bravo Company / 1st Platoon','Rifleman','Active',''],
- ['Dax','Trooper','Bravo Company / 2nd Platoon','Medic','Leave',''],
- ['Relay','Trooper','ARC Detachment','Radio Operator','Active',''],
- ['Mantis','Trooper','Support Detachment','Engineer','Reserve',''],
- ['Vale','Trooper','Alpha Company / 1st Platoon','Rifleman','Active',''],
- ['Pike','Trooper','Bravo Company / 1st Platoon','Rifleman','Active','']
- ].map((m,i)=>({id:String(1001+i),name:m[0],rank:m[1],unit:m[2],billet:m[3],status:m[4],shop:m[5],joined:['2024-01-15','2025-05-15','2025-10-15','2026-04-15'][i]||'2026-01-15',training:i===0?['Basic Training','Leadership','Advanced Medical','Radio Communications']:i%3===0?['Basic Training','Advanced Medical']:['Basic Training'],awards:i===0?['Republic Cross','Campaign Medal','Ribbon of Leadership']:i%4===0?['Campaign Medal']:[],exams:i===0?['Leadership Examination','Commando Exam']:i%3===0?['Leadership Examination']:[]})),
- operations:[{id:'nightfall',name:'Operation Nightfall',date:'2026-12-19'},{id:'sentinel',name:'Operation Sentinel',date:'2026-12-12'},{id:'vanguard',name:'Operation Vanguard',date:'2026-12-05'}],
- shops:[['S-1','Personnel','Service records, billeting and membership'],['S-2','Intelligence','Mission intelligence and briefings'],['S-3','Operations','Operation planning and coordination'],['S-4','Logistics','Equipment and logistics'],['S-6','Communications','Technical systems and communications'],['S-7','Training','Qualifications and examinations']]
+    // Fictional names and ranks for the frontend preview.
+    members: [
+        ['Atlas', 'Major', 'Active'],
+        ['Echo', 'First Lieutenant', 'Active'],
+        ['Vex', 'First Lieutenant', 'Active'],
+        ['Cipher', 'Sergeant', 'Active'],
+        ['Warden', 'Sergeant', 'Active'],
+        ['Rook', 'Sergeant', 'Active'],
+        ['Nova', 'Sergeant', 'Active'],
+        ['Flint', 'Lance Corporal', 'Active'],
+        ['Sable', 'Corporal', 'Active'],
+        ['Havoc', 'Corporal', 'Active'],
+        ['Cinder', 'Trooper', 'Active'],
+        ['Dax', 'Trooper', 'Leave'],
+        ['Relay', 'Trooper', 'Active'],
+        ['Mantis', 'Trooper', 'Reserve'],
+        ['Vale', 'Trooper', 'Active'],
+        ['Pike', 'Trooper', 'Active']
+    ].map(([name, rank, status], i) => ({
+        id: String(1001 + i),
+        name,
+        rank,
+        status,
+        joined: ['2024-01-15', '2025-05-15', '2025-10-15', '2026-04-15'][i] || '2026-01-15',
+        awards: i === 0
+            ? ['Republic Cross', 'Campaign Medal', 'Ribbon of Leadership']
+            : i % 4 === 0 ? ['Campaign Medal'] : []
+    })),
+    operations: [
+        { id: 'nightfall', name: 'Operation Nightfall', date: '2026-12-19' },
+        { id: 'sentinel', name: 'Operation Sentinel', date: '2026-12-12' },
+        { id: 'vanguard', name: 'Operation Vanguard', date: '2026-12-05' }
+    ]
 };
-window.SOB_DEMO.attendance=window.SOB_DEMO.operations.flatMap((op,j)=>window.SOB_DEMO.members.map((m,i)=>({operation:op.id,member:m.id,signup:i%5===j?'Tentative':i%7===j?'Not signed up':'Accepted',result:i%6===j?'Absent':i%7===j?'Excused':'Present'})));
-window.SOB_DEMO.scores=window.SOB_DEMO.operations.flatMap((op,j)=>window.SOB_DEMO.members.filter((m,i)=>i%6!==j).map((m,i)=>({operation:op.id,member:m.id,enemies:(i*7+j*3)%22+3,vehicles:(i+j)%5,revives:m.billet==='Medic'?5+j:(i+j)%3})));
 
-// Authorized rank, specialization and award choices supplied by SOB.
-// Elements, billets, capacities, training and other exams are still illustrative.
-// Capacity describes authorized billets in each exact element, not attendance or activity.
-window.SOB_DEMO.elements=[
- {name:'Brigade HQ',capacity:3},
- {name:'Alpha Company / 1st Platoon',capacity:6},
- {name:'Alpha Company / 2nd Platoon',capacity:6},
- {name:'Bravo Company / 1st Platoon',capacity:6},
- {name:'Bravo Company / 2nd Platoon',capacity:6},
- {name:'ARC Detachment',capacity:5},
- {name:'Support Detachment',capacity:5}
+// Official organizational structure. One shared command slot per platoon:
+// either Platoon Leader or Platoon Sergeant, not both.
+window.SOB_DEMO.companies = [
+    { name: 'Arca Company', platoons: ['Alpha', 'Zulu'] },
+    { name: 'Grey Company', platoons: ['Sierra', 'Bravo'] },
+    { name: 'Kilo Company', platoons: ['Echo', 'Charlie'] }
 ];
+
+// Each element is a leaf that can hold personnel. Slot groups with
+// multiple allowed billets share the same limit.
+const brigadeSlots = [
+    'Brigade Commander', 'Brigade XO', 'Brigade NCOIC',
+    'Brigade S-Shop Commander', 'Brigade Advisor'
+].map(billet => ({ count: 1, billets: [billet] }));
+
+window.SOB_DEMO.elements = [
+    { name: 'Brigade HQ', capacity: 5, slots: brigadeSlots },
+    ...window.SOB_DEMO.companies.flatMap(company => [
+        ...company.platoons.flatMap(platoon => {
+            const path = company.name + ' / ' + platoon + ' Platoon';
+            return [
+                {
+                    name: path,
+                    capacity: 1,
+                    slots: [{ count: 1, billets: ['Platoon Leader', 'Platoon Sergeant'] }]
+                },
+                ...Array.from({ length: 4 }, (_, index) => ({
+                    name: path + ' / Squad ' + (index + 1),
+                    capacity: 4,
+                    slots: [
+                        { count: 1, billets: ['Squad Lead'] },
+                        { count: 1, billets: ['2IC'] },
+                        { count: 2, billets: ['Trooper'] }
+                    ]
+                }))
+            ];
+        }),
+        {
+            name: company.name + ' / Warden',
+            capacity: 10,
+            // Exact Warden billet titles are still to be confirmed.
+            slots: [{ count: 10, billets: ['Warden Member'] }]
+        }
+    ])
+];
+
+window.SOB_DEMO.trainingGroups = [
+    { name: 'Basic Training', values: ['Basic Training 1', 'Basic Training 2'] },
+    { name: 'Core', values: ['Medical', 'Demolitions', 'Assault', 'Insertions', 'Recon', 'Technician', 'RTO'] },
+    { name: 'Specialization', values: ['Commando', 'ARC', 'Jumptrooper'] },
+    { name: 'Detachment', values: ['Detachment', 'Pilot Theory', 'Pilot Practical', 'Fixed Wing'] },
+    { name: 'Leadership', values: ['Squad Lead', 'Platoon Lead'] },
+    { name: 'Additional', values: ['Zeus', 'Mission Maker'] }
+];
+
+window.SOB_DEMO.specializationTracks = [
+    { name: 'Commando', code: 'RC', ftx: 'Commando FTX', exam: 'Commando Exam' },
+    { name: 'ARC', code: 'ARC', ftx: 'ARC FTX', exam: 'ARC Exam' },
+    { name: 'Jumptrooper', code: 'JT', ftx: 'Jumptrooper FTX', exam: 'Jumptrooper Exam' }
+];
+
+window.SOB_DEMO.applications = [];
+window.SOB_DEMO.recruitmentDays = ['Friday', 'Saturday', 'Sunday'];
 window.SOB_DEMO.rankGroups=[
  {name:'Standard',values:['Recruit','Trooper','Senior Trooper','Veteran Trooper','Specialist']},
  {name:'Leadership',values:['Lance Corporal','Corporal','Sergeant','Sergeant Major','First Sergeant','First Lieutenant','Director','Second Lieutenant','Captain','Major','Brigade Commander']},
@@ -62,15 +124,69 @@ window.SOB_DEMO.serviceStarLevels=[
 ];
 window.SOB_DEMO.catalogs={
  ranks:window.SOB_DEMO.rankGroups.flatMap(g=>g.values),
- billets:['Unbilleted','Brigade Commander','Executive Officer','Company Commander','Company Executive Officer','Platoon Leader','Platoon Sergeant','Squad Leader','Assistant Squad Leader','Team Leader','Rifleman','Medic','Recon Specialist','Radio Operator','Engineer','Pilot'],
+ billets: ['Unbilleted', ...new Set(window.SOB_DEMO.elements.flatMap(e => e.slots.flatMap(slot => slot.billets)))],
  specializations:['Trooper','ARC','RC','JT'],
- training:['Basic Training','Leadership','Advanced Medical','Radio Communications','Weapons Qualification','Reconnaissance','Engineering','Flight Training'],
- exams:['Basic Training Examination','Leadership Examination','Medical Examination','Communications Examination','Reconnaissance Examination','Commando Exam'],
+ training: window.SOB_DEMO.trainingGroups.flatMap(group => group.values),
+ exams: window.SOB_DEMO.specializationTracks.map(track => track.exam),
+ ftx: window.SOB_DEMO.specializationTracks.map(track => track.ftx),
  awards:window.SOB_DEMO.awardGroups.flatMap(g=>g.values)
 };
-window.SOB_DEMO.members.forEach((m,i)=>{
- m.specialization=i===0?'RC':m.unit==='ARC Detachment'?'ARC':i===6?'JT':'Trooper';
- m.commandoNumber=i===0?'0042':'';
- m.shops=m.shop?[m.shop]:[];
- delete m.shop;
+// Fictional records placed in the official organizational structure.
+window.SOB_DEMO.shops = [
+    ['S-1', 'Admin', 'Administration'],
+    ['S-2', 'Missions', 'Mission coordination'],
+    ['S-3', 'Training', 'Training and qualifications'],
+    ['S-4', 'Development', 'Development'],
+    ['S-5', 'PR', 'Public relations']
+];
+
+const demoAssignments = [
+    ['Brigade HQ', 'Brigade Commander', 'RC', ['S-1 · Admin']],
+    ['Arca Company / Alpha Platoon', 'Platoon Leader', 'Trooper', ['S-2 · Missions']],
+    ['Arca Company / Zulu Platoon', 'Platoon Sergeant', 'Trooper', []],
+    ['Grey Company / Sierra Platoon / Squad 1', 'Squad Lead', 'Trooper', ['S-4 · Development']],
+    ['Grey Company / Bravo Platoon / Squad 1', 'Squad Lead', 'ARC', []],
+    ['Kilo Company / Echo Platoon / Squad 1', 'Squad Lead', 'ARC', ['S-3 · Training']],
+    ['Kilo Company / Charlie Platoon / Squad 1', 'Squad Lead', 'JT', []],
+    ['Arca Company / Alpha Platoon / Squad 1', '2IC', 'Trooper', []],
+    ['Arca Company / Zulu Platoon / Squad 1', 'Trooper', 'Trooper', []],
+    ['Grey Company / Warden', 'Warden Member', 'Trooper', []],
+    ['Grey Company / Sierra Platoon / Squad 1', 'Trooper', 'Trooper', []],
+    ['Grey Company / Bravo Platoon / Squad 1', 'Trooper', 'Trooper', []],
+    ['Kilo Company / Echo Platoon / Squad 1', 'Trooper', 'ARC', []],
+    ['Kilo Company / Warden', 'Warden Member', 'Trooper', []],
+    ['Arca Company / Alpha Platoon / Squad 1', 'Trooper', 'Trooper', []],
+    ['Grey Company / Sierra Platoon / Squad 1', 'Trooper', 'Trooper', []]
+];
+
+window.SOB_DEMO.members.forEach((member, i) => {
+    const [unit, billet, specialization, shops] = demoAssignments[i];
+    Object.assign(member, { unit, billet, specialization, shops });
+    member.training = i === 0
+        ? ['Basic Training 1', 'Basic Training 2', 'Medical', 'RTO', 'Commando']
+        : i % 3 === 0 ? ['Basic Training 1', 'Medical'] : ['Basic Training 1'];
+    member.exams = i === 0 ? ['Commando Exam'] : [];
+    member.ftx = i === 0 ? ['Commando FTX'] : [];
+    member.commandoNumber = i === 0 ? '0042' : '';
+    delete member.shop;
 });
+
+// Fictional operation records; not live Discord or Arma data.
+window.SOB_DEMO.attendance = window.SOB_DEMO.operations.flatMap((op, j) =>
+    window.SOB_DEMO.members.map((m, i) => ({
+        operation: op.id,
+        member: m.id,
+        signup: i % 5 === j ? 'Tentative' : i % 7 === j ? 'Not signed up' : 'Accepted',
+        result: i % 6 === j ? 'Absent' : i % 7 === j ? 'Excused' : 'Present'
+    }))
+);
+
+window.SOB_DEMO.scores = window.SOB_DEMO.operations.flatMap((op, j) =>
+    window.SOB_DEMO.members.filter((m, i) => i % 6 !== j).map((m, i) => ({
+        operation: op.id,
+        member: m.id,
+        enemies: (i * 7 + j * 3) % 22 + 3,
+        vehicles: (i + j) % 5,
+        revives: m.training.includes('Medical') ? 5 + j : (i + j) % 3
+    }))
+);
