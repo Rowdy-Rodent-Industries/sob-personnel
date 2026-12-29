@@ -70,3 +70,22 @@ dialog{max-height:90vh;overflow:auto}
 .record-checks p{font-size:13px;margin-bottom:12px}
 @media(max-width:1050px){.org-branches{grid-template-columns:1fr}.org-command{flex-wrap:wrap}.org-command-counts>div:first-child{padding-left:0;border-left:0}}
 @media(max-width:760px){.orbat-board{padding:12px}.org-command{padding:14px;gap:12px}.org-command-main{gap:10px}.org-command h2{font-size:18px}.org-insignia{width:42px;height:49px;font-size:14px}.org-command-counts strong{font-size:24px}.org-branch{padding:12px}.org-subheading{flex-wrap:wrap}.org-branch-head h3{font-size:17px}.check-list{grid-template-columns:1fr}.org-people li{gap:8px}.org-role{max-width:48%}}
+
+/* v0.3 — official awards and service stars */
+.field-hint{font-size:11px;line-height:1.4;color:var(--muted)}
+.field input:disabled{opacity:.55;cursor:not-allowed}
+.award-tags{display:flex;flex-wrap:wrap;gap:5px;min-width:100px}
+.award-tags .pill{white-space:normal;line-height:1.35}
+.service-star{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;font-size:11px;font-weight:700;line-height:1.35;border:1px solid;white-space:normal}
+.service-star.platinum{color:#bfefff;border-color:#6fabbf;background:#193b49}
+.service-star.gold{color:#f4d88d;border-color:#8b713a;background:#3b301c}
+.service-star.silver{color:#dce8f2;border-color:#6c8393;background:#263a49}
+.service-star.bronze{color:#e6b58d;border-color:#986a4d;background:#3d2d23}
+.service-star.star-pending{opacity:.56}
+.service-star-list{display:grid;gap:8px}
+.service-star-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px;border:1px solid #284958;background:#102635}
+.service-star-row>.muted{font-size:12px;text-align:right}
+.award-category{margin-bottom:4px}
+.legacy-records{border:1px solid var(--line);padding:12px;margin-top:12px;color:var(--muted)}
+.legacy-records summary{cursor:pointer;margin-bottom:7px}
+@media(max-width:760px){.service-star-row{align-items:flex-start;flex-direction:column;gap:6px}.service-star-row>.muted{text-align:left}}
