@@ -23,3 +23,28 @@ window.SOB_DEMO = {
 };
 window.SOB_DEMO.attendance=window.SOB_DEMO.operations.flatMap((op,j)=>window.SOB_DEMO.members.map((m,i)=>({operation:op.id,member:m.id,signup:i%5===j?'Tentative':i%7===j?'Not signed up':'Accepted',result:i%6===j?'Absent':i%7===j?'Excused':'Present'})));
 window.SOB_DEMO.scores=window.SOB_DEMO.operations.flatMap((op,j)=>window.SOB_DEMO.members.filter((m,i)=>i%6!==j).map((m,i)=>({operation:op.id,member:m.id,enemies:(i*7+j*3)%22+3,vehicles:(i+j)%5,revives:m.billet==='Medic'?5+j:(i+j)%3})));
+
+// These are illustrative catalogs. Replace with approved SOB records before going live.
+// Capacity describes authorized billets in each exact element, not attendance or activity.
+window.SOB_DEMO.elements=[
+ {name:'Brigade HQ',capacity:3},
+ {name:'Alpha Company / 1st Platoon',capacity:6},
+ {name:'Alpha Company / 2nd Platoon',capacity:6},
+ {name:'Bravo Company / 1st Platoon',capacity:6},
+ {name:'Bravo Company / 2nd Platoon',capacity:6},
+ {name:'ARC Detachment',capacity:5},
+ {name:'Support Detachment',capacity:5}
+];
+window.SOB_DEMO.catalogs={
+ ranks:['Recruit','Trooper','Lance Corporal','Corporal','Sergeant','Staff Sergeant','Sergeant First Class','First Sergeant','Sergeant Major','Second Lieutenant','Lieutenant','Captain','Major','Lieutenant Colonel','Colonel'],
+ billets:['Unbilleted','Brigade Commander','Executive Officer','Company Commander','Company Executive Officer','Platoon Leader','Platoon Sergeant','Squad Leader','Assistant Squad Leader','Team Leader','Rifleman','Medic','Recon Specialist','Radio Operator','Engineer','Pilot'],
+ specializations:['None','Command','Rifleman','Automatic Rifleman','Grenadier','Medic','Radio Operator','Recon','Engineer','Marksman','Pilot','Heavy Weapons','Logistics'],
+ training:['Basic Training','Leadership','Advanced Medical','Radio Communications','Weapons Qualification','Reconnaissance','Engineering','Flight Training'],
+ exams:['Basic Training Examination','Leadership Examination','Medical Examination','Communications Examination','Reconnaissance Examination'],
+ awards:['Meritorious Service','Campaign Ribbon','Distinguished Service','Combat Service Ribbon','Training Excellence','Community Service']
+};
+window.SOB_DEMO.members.forEach(m=>{
+ m.specialization=({'Brigade Commander':'Command','Platoon Leader':'Command','Squad Leader':'Command','Recon Specialist':'Recon'})[m.billet]||m.billet;
+ m.shops=m.shop?[m.shop]:[];
+ delete m.shop;
+});
