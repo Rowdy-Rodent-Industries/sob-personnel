@@ -7,6 +7,14 @@ document.addEventListener('click', e => {
   if (!b || b.disabled) return;
   let [a, ...rest] = b.dataset.act.split(':'), v = rest.join(':');
   if (a === 'go') go(v);
+  else if (a === 'admin-catalog' && hasRole('Administrator')) adminCatalogModal(v);
+  else if (a === 'admin-organization' && hasRole('Administrator')) adminOrganizationModal();
+  else if (a === 'admin-role-mappings' && hasRole('Administrator')) adminRoleMappingsModal();
+  else if (a === 'admin-export' && hasRole('Administrator')) adminExportPersonnel();
+  else if (a === 'dashboard-attendance') dashboardOpenAttendance(v);
+  else if (a === 'notifications-open') notificationsOpen();
+  else if (a === 'notifications-read-all') notificationsReadAll();
+  else if (a === 'notification-open') notificationOpen(v);
   else if (a === 'calendar-open') calendarOpen();
   else if (a === 'calendar-open-current') calendarOpen(calendarViewMonth || calendarMonth());
   else if (a === 'calendar-prev') calendarMoveMonth(-1);
@@ -56,7 +64,7 @@ document.addEventListener('click', e => {
     if (member) setDemoViewer(member.id);
     changeRoles('Member')
   } else if (a === 'new-event' && can(perms[1])) modal('Create operation', fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
-  '<p class="muted">Friday · Kilo Company + Brigade HQ<br>Saturday · Arca Company + Brigade HQ<br>Sunday · Grey Company + Brigade HQ<br>Brigade HQ appears on every operation date.</p>', f => {
+  '<p class="muted">' + catalog.companies.map(c => esc(c.operationDay + ' · ' + c.name + ' + Brigade HQ')).join('<br>') + '<br>Brigade HQ appears on every operation date.</p>', f => {
     if (db.events.some(e => e.date === f.date)) {
       toast('An operation already exists for this date.');
       return false
@@ -99,7 +107,10 @@ document.addEventListener('click', e => {
     if (!p) return;
     modal('Edit qualifications · ' + p.name, trainings.map((t, i) => '<label class="checkrow"><input type="checkbox" name="q' + i + '" ' + (p.quals.includes(t) ? 'checked' : '') + '>' + esc(t) +
     '</label>').join(''), f => {
+      const previous = [...p.quals];
       p.quals = [...trainings.filter((t, i) => f['q' + i]), ...p.quals.filter(t => !trainings.includes(t))];
+      const added = p.quals.filter(t => !previous.includes(t));
+      if (added.length) notifyMember(p, 'Qualifications updated', added.join(', '), 'Training');
       save('Updated qualifications for ' + p.id)
     })
   } else if (a === 'log-training' && can(perms[2])) trainingModal();
@@ -131,8 +142,12 @@ document.addEventListener('click', e => {
     save('Updated permissions for ' + adminRole)
   } else if (a === 'reset' && can(perms[6])) {
     modal('Reset fictional records', '<p>All local demo changes will be removed. This does not affect any real records.</p>', () => {
+      applyAdminCatalog(defaultAdminCatalog);
       db = seed();
+      refreshAdminScopes();
       upgrade();
+      db.notifications = [];
+      db.notificationReads = {};
       initializeRecordMetadata();
       initializeCalendar();
       eventIndex = 0;
@@ -143,6 +158,19 @@ document.addEventListener('click', e => {
 
 document.addEventListener('change', e => {
   let el = e.target;
+  if (el.id === 'admin-catalog-group' && hasRole('Administrator')) {
+    updateAdminCatalogGroup();
+    return;
+  }
+  if (el.id === 'admin-org-company' && hasRole('Administrator')) {
+    updateAdminOrganizationCompany();
+    return;
+  }
+  if (el.id === 'dashboard-scope') {
+    if (dashboardScopes().includes(el.value)) dashboardScope = el.value;
+    render();
+    return;
+  }
   if (el.dataset.trainingPerson) {
     if (el.checked) selectedTrainingPeople.add(el.dataset.trainingPerson);
     else selectedTrainingPeople.delete(el.dataset.trainingPerson);
@@ -221,6 +249,11 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('input', e => {
+  if (e.target.id === 'admin-audit-search' && hasRole('Administrator')) {
+    adminAuditSearch = e.target.value;
+    $('#admin-audit-results').innerHTML = adminAuditRows();
+    return;
+  }
   if (e.target.id === 'exam-history-search') {
     historySearch = e.target.value;
     $('#exam-history-results').innerHTML = filteredExamHistory();
@@ -249,7 +282,7 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   if (role !== 'Applicant' || db.applications.some(a => a.discordId === '100000000000099999')) return;
   let f = Object.fromEntries(new FormData(e.target));
-  db.applications.push({...f, discordId: '100000000000099999', state: 'Pending', date: new Date().toISOString().slice(0, 10)});
+  db.applications.push({...f, notificationId: 'application-' + crypto.randomUUID(), discordId: '100000000000099999', state: 'Pending', date: new Date().toISOString().slice(0, 10)});
   save('Application submitted')
 });
 

@@ -10,8 +10,8 @@ function changeRoles(r) {
 }
 
 function admin() {
-  return head('Administration', 'Configure demo access roles and review audit history.', btn('Reset demo data', 'reset', 'danger', can(perms[6]))) +
-  '<div class="notice">Prototype permissions are interface demonstrations only. Real access control must be enforced by the future backend.</div><div class="grid dashgrid">' + panel('Role permission editor', '<label class="field">Access role<select id="admin-role">' + option(roles, adminRole) + '</select></label>' + perms.map(p => '<label class="checkrow"><input type="checkbox" data-perm="' + esc(p) + '" ' + (db.roles[adminRole]?.includes(p) ? 'checked' : '') +
+  return head('Administration', 'Manage catalogs, organization, integrations and access.', btn('Export personnel CSV', 'admin-export') + btn('Reset demo data', 'reset', 'danger', can(perms[6]))) +
+  '<div class="notice">Prototype permissions are interface demonstrations only. Real access control must be enforced by the future backend.</div><div class="grid dashgrid">' + adminCatalogPanel() + adminIntegrationPanel() + '</div><div class="grid dashgrid">' + panel('Role permission editor', '<label class="field">Access role<select id="admin-role">' + option(roles, adminRole) + '</select></label>' + perms.map(p => '<label class="checkrow"><input type="checkbox" data-perm="' + esc(p) + '" ' + (db.roles[adminRole]?.includes(p) ? 'checked' : '') +
   ' ' + (!can(perms[6]) || adminRole === 'Administrator' ? 'disabled' : '') +
   '>' + esc(p) +
   '</label>').join('') +
@@ -21,7 +21,7 @@ function admin() {
   '</div>') +
   '</div>' + panel('Discord identity mapping', '<p class="muted">Administrator-only interface. Fictional Discord IDs match sign-ups to personnel.</p>' +
   table(['Personnel', 'Discord user ID', ''], db.people.map(p => [link(p), esc(p.discordId || 'Not linked'), btn('Edit', 'edit:' + p.id)]))) +
-  '<div style="margin-top:18px">' + panel('Audit history', table(['Action', 'Date'], db.log.map(l => [esc(l.text), esc(l.date)]))) +
+  '<div style="margin-top:18px">' + adminAuditPanel() +
   '</div>'
 }
 

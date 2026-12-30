@@ -328,4 +328,114 @@ submit({date:'2027-02-19'});
 assert.ok(run("db.events.some(e=>e.date==='2027-02-19'&&db.calendar.some(c=>c.id===e.calendarId))"));
 assert.ok(run("publicCalendarFeed().every(e=>Object.keys(e).every(k=>['id','title','type','company','enabled','all_day','timezone','starts_at','ends_at','description'].includes(k)))"));
 
-console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication.');
+// The same calendar rail is rendered once on every authorized member page.
+run("role='Administrator';logged=true");
+for (const pageName of ['home','organization','personnel','leaderboard','shops','profile','dashboard','attendance','exams','awards','training','recruitment','admin','calendar-admin']) {
+  run("go(" + JSON.stringify(pageName) + ")");
+  assert.equal((app.innerHTML.match(/class="panel calendar-sidebar"/g) || []).length, 1, pageName);
+  assert.match(app.innerHTML, /View calendar/);
+}
+run("role='Member';go('personnel')");
+assert.match(app.innerHTML, /Upcoming events/);
+assert.doesNotMatch(app.innerHTML, /Manage events|Restricted officer meeting|Restricted administrator meeting/);
+run("role='Applicant';go('apply')");
+assert.doesNotMatch(app.innerHTML, /calendar-sidebar|Upcoming events/);
+run("role='Member';logged=false;render()");
+assert.doesNotMatch(app.innerHTML, /calendar-sidebar|Upcoming events/);
+run("logged=true;go('home')");
+
+
+// Administration: editable catalog entries, safe deletion, unit rename/add,
+// role mappings, audit search, CSV and persistence across a reload.
+run("role='Administrator';scopeUnit='Brigade HQ';go('admin')");
+assert.match(app.innerHTML,/Catalogs and organization/);
+assert.match(app.innerHTML,/Integration status/);
+assert.match(app.innerHTML,/Not connected/);
+assert.match(app.innerHTML,/Export personnel CSV/);
+run("adminCatalogChange('ranks','Standard','','Demo Specialist')");
+assert.ok(run("ranks.includes('Demo Specialist')"));
+run("db.people[1].rank='Demo Specialist';adminCatalogChange('ranks','Standard','Demo Specialist','Demo Senior Specialist')");
+assert.equal(run('db.people[1].rank'),'Demo Senior Specialist');
+assert.throws(()=>run("adminCatalogChange('ranks','Standard','Demo Senior Specialist','',true)"),/in use/);
+run("adminCatalogChange('training','Core','','Demo Qualification');adminCatalogChange('awards','Support awards','','Demo Citation')");
+assert.ok(run("trainings.includes('Demo Qualification')&&awardNames.includes('Demo Citation')"));
+run("adminCatalogChange('awards','Support awards','Demo Citation','',true)");
+assert.ok(run("!awardNames.includes('Demo Citation')"));
+assert.throws(()=>run("adminCatalogChange('ranks','Standard','Recruit','Removed Recruit')"),/core item/);
+run("adminOrganizationChange('Add platoon','Arca Company','','Demo')");
+assert.ok(run("units.includes('Arca Company / Demo Platoon')"));
+assert.deepEqual(Array.from(run("configuredBillets('Arca Company / Demo Platoon','Platoon HQ')")),['Platoon CO','Platoon XO']);
+run("adminOrganizationChange('Rename platoon','Arca Company','Alpha','Alpha Test')");
+assert.ok(run("units.includes('Arca Company / Alpha Test Platoon')"));
+assert.equal(run("db.people[1].unit"),'Arca Company / Alpha Test Platoon');
+assert.ok(run("db.events.some(e=>Object.values(e.originalUnits||{}).includes('Arca Company / Alpha Test Platoon'))"));
+run("adminOrganizationChange('Add company','','','Demo','Tuesday')");
+assert.ok(run("companies.includes('Demo Company')&&dayCompany('Tuesday')==='Demo Company'"));
+assert.ok(run("catalog.elements.some(e=>e.name==='Demo Company / Warden'&&e.capacity===10)"));
+assert.throws(()=>run("adminOrganizationChange('Add company','','','Duplicate Day','Friday')"),/unused operation day/);
+assert.throws(()=>run("adminOrganizationChange('Remove empty platoon','Arca Company','Alpha Test','','')"),/historical records/);
+run("adminOrganizationChange('Add platoon','Demo Company','','Temporary');adminOrganizationChange('Remove empty platoon','Demo Company','Temporary','','')");
+assert.ok(run("!units.includes('Demo Company / Temporary Platoon')"));
+assert.throws(()=>run("adminCatalogChange('awards','Support awards','','Bronze Service Star')"),/automatic/);
+run("adminRoleMappingsModal()");
+submit({map0:'100000000000000001',map1:'100000000000000002'});
+assert.equal(run("db.discordRoleMappings.Leadership"),'100000000000000002');
+run("save('Audit search test');adminAuditSearch='Audit search test'");
+assert.match(run('adminAuditRows()'),/Audit search test/);
+assert.doesNotMatch(run('adminAuditRows()'),/Created calendar event/);
+assert.match(run('personnelCsv()'),/Demo Senior Specialist/);
+assert.doesNotMatch(run('personnelCsv()'),/Discord user ID|100000000000000001/);
+assert.equal(run("adminCsvCell('=1+1')"),"\"'=1+1\"");
+
+// Scoped dashboard calculations must use actual local records, not filler data.
+run("role='Leadership';scopeUnit='Arca Company';dashboardScope='';go('dashboard')");
+assert.match(app.innerHTML,/Personnel strength/);
+assert.match(app.innerHTML,/Vacant billets/);
+assert.match(app.innerHTML,/Pending submissions/);
+assert.doesNotMatch(app.innerHTML,/Five illustrative weeks/);
+assert.ok(run("dashboardScopes().every(s=>s==='Arca Company'||s.startsWith('Arca Company / '))"));
+assert.equal(run("dashboardMetrics('Arca Company').capacity"),66); // 3 platoons × 18, company HQ 2, Warden 10
+assert.ok(run("dashboardMetrics('Arca Company').roster.every(p=>p.unit.startsWith('Arca Company / '))"));
+assert.throws(()=>run("dashboardMetrics('Kilo Company')"),/jurisdiction/);
+assert.equal(run("dashboardMetrics('Arca Company / Alpha Test Platoon').capacity"),18);
+assert.equal(run("dashboardMetrics('Arca Company / Alpha Test Platoon / Squad 4').capacity"),4);
+run("dashboardScope='Kilo Company';render()");
+assert.equal(run('selectedDashboardScope()'),'Arca Company');
+
+// Notification previews are recipient-specific. No private results, role IDs
+// or applicant Discord IDs are exposed through the inbox.
+run("role='Administrator';let noticePerson=db.people[1];notifyMember(noticePerson,'Private notification test','Own-only result','FTX / Exams');save()");
+run("role='Member';setDemoViewer(db.people[0].id);go('home')");
+assert.match(app.innerHTML,/notification-bell/);
+assert.ok(run("!notificationItems().some(n=>n.title==='Private notification test')"));
+assert.throws(()=>run("adminCatalogChange('ranks','Standard','','Unauthorized')"),/Administrator access/);
+assert.throws(()=>run("personnelCsv()"),/Administrator access/);
+run("notificationsOpen()");
+assert.doesNotMatch(dialog.innerHTML,/Own-only result/);
+run("setDemoViewer(noticePerson.id);render();notificationsOpen()");
+assert.match(dialog.innerHTML,/Own-only result/);
+assert.ok(run("notificationItems().some(n=>n.title==='Training result recorded')"));
+run("let privateNoticeId=notificationItems().find(n=>n.title==='Private notification test').id;notificationOpen(privateNoticeId)");
+assert.equal(run('page'),'profile');
+assert.equal(run('profileTab'),'FTX / Exams');
+assert.ok(run("notificationItems().find(n=>n.id===privateNoticeId).read"));
+run("notificationsReadAll()");
+assert.equal(run('notificationItems().filter(n=>!n.read).length'),0);
+run("role='Leadership';scopeUnit='Arca Company';setDemoViewer(db.people[0].id)");
+assert.ok(run("notificationItems().filter(n=>n.kind==='attendance').every(n=>{let e=db.events.find(e=>e.calendarId===n.target);return Object.keys(e.attendance).some(id=>attendanceWithin(e,id))})"));
+run("role='Member';setDemoViewer(db.people[0].id)");
+assert.ok(run("notificationItems().every(n=>n.kind!=='attendance'&&n.kind!=='application')"));
+run("role='Recruiter';db.applications.push({notificationId:'application-test-notice',name:'Demo applicant',state:'Pending',date:calendarToday(),discordId:'999999999999999999'});notificationsOpen()");
+assert.match(dialog.innerHTML,/Demo applicant/);
+assert.doesNotMatch(dialog.innerHTML,/999999999999999999/);
+run("role='Member';save()");
+assert.ok(run("JSON.parse(localStorage.getItem('sob-demo-v1')).adminCatalog.companies.some(c=>c.name==='Demo Company')"));
+// New script context restores the saved catalog before personnel migration.
+const reload = vm.createContext({...ctx});
+for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
+  vm.runInContext(fs.readFileSync(path.join(root, src), 'utf8'), reload, {filename: src});
+}
+assert.equal(vm.runInContext("db.people[1].rank",reload),'Demo Senior Specialist');
+assert.ok(vm.runInContext("companies.includes('Demo Company') && units.includes('Arca Company / Alpha Test Platoon')",reload));
+
+console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication, persistent calendar rail, admin catalog/organization persistence, scoped dashboard and private notifications.');

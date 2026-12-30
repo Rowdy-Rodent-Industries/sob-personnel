@@ -63,9 +63,9 @@ function linkOperationCalendar(operation) {
     (e.type === 'Operation' && e.startDate === operation.date));
   if (!event) {
     event = {
-      id: calendarNewId(), title: calendarOperationTitle(operation.date), type: 'Operation',
+      id: calendarNewId(), title: (operation.scheduledCompany || 'Brigade') + ' Operation', type: 'Operation',
       startDate: operation.date, endDate: operation.date, allDay: true,
-      startTime: '', endTime: '', visibility: 'Community', company: dayCompany(weekday(operation.date)) || '',
+      startTime: '', endTime: '', visibility: 'Community', company: operation.scheduledCompany ?? dayCompany(weekday(operation.date)) ?? '',
       shop: '', description: '', source: 'Attendance', status: 'Scheduled'
     };
     db.calendar.push(event);
@@ -117,14 +117,16 @@ function calendarEventCard(event) {
     (event.status === 'Cancelled' ? status('Cancelled') : '') + '</button>';
 }
 
-function calendarHome() {
+// Persistent, permission-filtered rail rendered by the shared page shell.
+function calendarSidebar() {
   const upcoming = calendarVisibleEvents().filter(e => e.endDate >= calendarToday() && e.status === 'Scheduled').slice(0, 4);
-  return '<section class="panel calendar-home"><div class="panelheader"><h2>Upcoming events</h2><div class="row">' +
-    btn('View calendar', 'calendar-open') +
+  return '<aside class="panel calendar-sidebar" aria-labelledby="upcoming-events-heading">' +
+    '<div class="panelheader"><h2 id="upcoming-events-heading">Upcoming events</h2></div>' +
+    '<div class="calendar-sidebar-events">' +
+    (upcoming.length ? upcoming.map(calendarEventCard).join('') : '<p class="muted small">No upcoming events.</p>') +
+    '</div><div class="calendar-sidebar-actions">' + btn('View calendar', 'calendar-open') +
     (hasRole('Administrator') ? btn('Manage events', 'go:calendar-admin', 'primary') : '') +
-    '</div></div><div class="calendar-upcoming">' +
-    (upcoming.length ? upcoming.map(calendarEventCard).join('') : '<p class="muted">No upcoming events.</p>') +
-    '</div></section>';
+    '</div></aside>';
 }
 
 function calendarMonth() {
@@ -290,7 +292,7 @@ function saveCalendarForm(form, current = null) {
     id: current?.id || calendarNewId(), title, type: form.type, startDate: date,
     endDate: calendarAddDays(date, duration), allDay, startTime: allDay ? '' : form.startTime,
     endTime: allDay ? '' : form.endTime, visibility: form.visibility,
-    company: form.type === 'Operation' ? dayCompany(weekday(date)) || '' : companies.includes(form.company) ? form.company : '',
+    company: form.type === 'Operation' ? (current?.operationId ? current.company : dayCompany(weekday(date)) || '') : companies.includes(form.company) ? form.company : '',
     shop: form.visibility === 'S-Shop' ? form.shop : '', description: String(form.description || '').trim(),
     source: current?.source || 'Manual', status: current?.status || 'Scheduled',
     ...(seriesId ? {seriesId} : {}), ...(current?.operationId ? {operationId: current.operationId} : {})
@@ -305,6 +307,7 @@ function saveCalendarForm(form, current = null) {
       operation = makeEvent({date: event.startDate});
       db.events.unshift(operation);
     }
+    event.company = operation.scheduledCompany ?? event.company;
     operation.calendarId = event.id;
     event.operationId = operation.scoreId;
   }

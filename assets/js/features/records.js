@@ -140,6 +140,7 @@ function trainingModal() {
       for (const p of people) {
         if (f.result === 'Passed' && !p.quals.includes(f.type)) p.quals.push(f.type);
         db.trainingLog.unshift({...f, personId: p.id, person: p.id + ' · ' + p.name, recordedBy: role});
+        notifyMember(p, 'Training result recorded', f.type + ' · ' + f.result, 'Training');
       }
       save(f.type + ' ' + f.result + ' recorded for ' + people.length + ' personnel');
     }, 'Record completions');
@@ -171,7 +172,8 @@ function examModal() {
     for (let p of people) {
       let values = category === 'FTX' ? p.ftx : p.exams;
       if (f.result === 'Passed' && !values.includes(f.type)) values.push(f.type);
-      db.examLog.unshift({...f, category, personId: p.id, person: p.id + ' · ' + p.name, recordedBy: role, date: f.date})
+      db.examLog.unshift({...f, category, personId: p.id, person: p.id + ' · ' + p.name, recordedBy: role, date: f.date});
+      notifyMember(p, 'FTX / Exam result recorded', f.type + ' · ' + f.result, 'FTX / Exams');
     }
     save(f.type + ' ' + f.result + ' recorded for ' + people.length + ' personnel')
   }, 'Record results');
@@ -214,6 +216,8 @@ function awardEditor(p) {
         date: f.date
       })
     }
+    const issued = chosen.filter(a => !p.awards.includes(a));
+    for (const a of issued) notifyMember(p, 'Award issued', a, 'Awards');
     p.awards = [...chosen, ...legacy];
     save('Updated awards for ' + p.id)
   })

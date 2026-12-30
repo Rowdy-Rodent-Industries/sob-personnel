@@ -105,6 +105,9 @@ const presentStates = ['Present', 'Late', 'Partial'];
 
 const attendanceStates = ['Pending', 'Present', 'Late', 'Partial', 'Absent', 'Excused', 'LOA'];
 
+const defaultHQElements = structuredClone(catalog.elements.filter(e => ['Brigade HQ', 'Warden HQ'].includes(e.name)));
+const defaultAdminCatalog = captureAdminCatalog();
+
 const initial = () => ({
   people: catalog.members.map((m, i) => {
     let parts = m.unit.split(' / '), unit = parts.slice(0, 2).join(' / '), squad = parts[2] || (unit.includes('Platoon') ? 'Platoon HQ' : '');
@@ -286,6 +289,7 @@ function upgrade() {
 
 function initializeRecordMetadata() {
   for (let e of db.events) {
+    e.scheduledCompany ??= dayCompany(weekday(e.date)) || '';
     e.originalSquads ??= {};
     e.actualSquads ??= {};
     e.submitted ??= Object.fromEntries(e.state === 'Submitted' ?
@@ -303,7 +307,11 @@ function initializeRecordMetadata() {
   for (let r of db.operationScores || []) r.unit = normalizedUnit(r.unit);
 }
 
+if (db.adminCatalog) applyAdminCatalog(db.adminCatalog);
 upgrade();
+db.notifications ??= [];
+db.notificationReads ??= {};
+for (const application of db.applications) application.notificationId ??= 'application-' + crypto.randomUUID();
 
 initializeRecordMetadata();
 initializeCalendar();
@@ -347,12 +355,7 @@ if (role === 'Examiner') role = 'Leadership';
 
 let attendanceFilter = 'all', scopeUnit = normalizedUnit(sessionStorage.getItem('sob-scope') || units[0]), attendanceScope = 'mine';
 
-const scopes = [
-  units[0],
-  ...new Set(units.filter(u => u.includes(' / ')).map(u => u.split(' / ')[0])),
-  ...units.slice(1),
-  ...units.filter(u => u.includes(' Platoon')).flatMap(u => squadNames.slice(1).map(s => elementLabel(u, s)))
-];
+const scopes = adminScopeList();
 
 if (!scopes.includes(scopeUnit)) scopeUnit = units[0];
 
@@ -417,7 +420,7 @@ function can(p) {
 // ---- Persistence and navigation ----
 
 function save(message) {
-  if (message) db.log.unshift({text: message + ' · ' + role, date: new Date().toLocaleString()});
+  if (message) db.log.unshift({text: message + ' · ' + role, actor: role === 'Applicant' ? 'Applicant (demo)' : viewer()?.name || role, date: new Date().toLocaleString()});
   localStorage.setItem('sob-demo-v1', JSON.stringify(db));
   render();
   if (message) toast(message)
@@ -545,33 +548,13 @@ function home() {
   '</h3><p>' + esc(desc) +
   '</p><span class="card-action">Open ' + esc(title.toLowerCase()) +
   '</span></div></button>').join('') +
-  '</div></div>' + calendarHome() + '<section class="panel home-event"><div class="panelheader"><h2>Latest operation</h2>' + status(ev.state) +
+  '</div></div><section class="panel home-event"><div class="panelheader"><h2>Latest operation</h2>' + status(ev.state) +
   '</div><div class="row between"><div><h3>' + esc(ev.name) +
   '</h3><p class="muted">' + esc(ev.date) +
   '</p></div>' + (access('attendance') ? btn('View operation roster', 'go:attendance') : '') +
   '</div></section>'
 }
 
-function dashboard() {
-  let active = db.people.filter(p => p.status === 'Active').length, rate = stats(latestCalendarOperation()).rate, elig = db.people.filter(eligible).length;
-  let chart = [72, 81, 76, 86, 80, ...db.events.filter(e => e.date <= calendarToday() && !calendarOperationCancelled(e)).slice(0, 3).reverse().map(e => stats(e).rate)];
-  return head('Command overview', 'Brigade personnel readiness and operational activity.', btn('View roster', 'go:personnel', 'primary')) +
-  '<div class="grid kpis">' + kpi('Total personnel', db.people.length, 'All rostered personnel') + kpi('Active duty', active, (db.people.length - active) + ' non-active') + kpi('Latest attendance', rate + '%', latestCalendarOperation().name) + kpi('Exam eligible', elig, 'Specialization exams') +
-  '</div><div class="grid dashgrid">' + panel('Operation attendance', '<div class="chart"><div class="axis"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div><div class="plot">' +
-  chart.map((v, i) => '<div class="chartcol"><b>' + v + '%</b><span style="height:' + v * .79 + '%"></span><small>W' + (i + 1) + '</small></div>').join('') +
-  '</div></div><p class="small muted">Five illustrative weeks and three recorded demo events.</p>', '<small>8 weeks</small>') + panel('Unit headcount', units.map(u => {
-    let n = db.people.filter(p => p.unit === u).length;
-    return '<div class="barline"><div class="row between"><span>' + esc(u.replace(' / ', ' · ')) + '</span><strong>' + n +
-    '</strong></div><div class="track"><div class="fill" style="width:' + Math.min(n / Math.max(db.people.length, 1) * 100 * 2, 100) +
-    '%"></div></div></div>'
-  }).join(''), '<small>Assigned strength</small>') +
-  '</div><div class="grid dashgrid2">' + panel('Recent activity', db.log.slice(0, 5).map(l => '<div class="logrow">' + esc(l.text) + '<small>' + esc(l.date) + '</small></div>').join('')) + panel('Readiness queue', '<div class="logrow">' + elig +
-  ' personnel eligible for exams <small>Examination management</small></div><div class="logrow">' + db.people.filter(p => p.status === 'LOA').length +
-  ' personnel on leave <small>Personnel roster</small></div><div class="logrow">' + db.people.filter(p => p.billet === 'Unassigned').length +
-  ' unassigned personnel <small>Billeting</small></div><div class="actions">' + btn('Review exams', 'go:exams') +
-  '</div>') +
-  '</div>'
-}
 
 let historySearch = '';
 
@@ -618,15 +601,18 @@ function render() {
   '</span>' + label +
   '</button>').join('') +
   '</nav>').join('') +
-  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.0</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
+  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.1</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
   '</b></span></div><div class="account"><div class="avatar">CT</div><div class="identity"><strong>' + esc(viewer()?.name || 'Demo operator') +
   ' (demo)</strong><small>' + esc(role) +
   ' access</small></div>' + (role === 'Applicant' ?
     '' :
     '<details class="account-menu"><summary>My account</summary><div class="account-dropdown">' +
   btn('My dossier', 'go:profile') + btn('Preview roles', 'preview-roles') +
-  '</div></details>') + btn('Sign out', 'logout') +
-  '</div></header><div class="content">' + views[page]() +
+  '</div></details>') + notificationBell() + btn('Sign out', 'logout') +
+  '</div></header><div class="content">' +
+  (role === 'Applicant' ? views[page]() :
+    '<div class="content-layout">' + calendarSidebar() +
+    '<div class="page-content">' + views[page]() + '</div></div>') +
   '<footer class="footer">SOB PERSONNEL MANAGEMENT · FRONTEND PROTOTYPE · NO LIVE CONNECTION</footer></div></main></div>'
 }
 

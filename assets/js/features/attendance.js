@@ -20,7 +20,7 @@ function eventLabel(e) {
 }
 
 function eventUnits(e) {
-  const c = dayCompany(weekday(e.date));
+  const c = e.scheduledCompany ?? dayCompany(weekday(e.date));
   return c ? units.filter(u => u === 'Brigade HQ' || u.startsWith(c + ' / ')) : units.filter(u => u !== 'Unassigned')
 }
 
@@ -58,6 +58,7 @@ function makeEvent(f) {
     date: f.date,
     scoreId: 'op-' + crypto.randomUUID(),
     operationDay: weekday(f.date),
+    scheduledCompany: dayCompany(weekday(f.date)) || '',
     attendance: {},
     signups: {},
     scheduled: {},
@@ -143,7 +144,7 @@ function attendance() {
   '>Entire operation</option></select></label><span class="muted">Showing ' + visible.length +
   ' of ' + ids.length +
   ' personnel · ' + visible.filter(id => e.submitted?.[id]).length +
-  ' submitted. Leadership may verify anyone in the operation.</span></div><div class="grid kpis">' + kpi('Scheduled personnel', rowCount, (dayCompany(e.operationDay) ? dayCompany(e.operationDay) + ' + Brigade HQ' : 'Brigade HQ') + ' · ' + e.operationDay) + kpi('Additional participants', visible.length - rowCount, 'Imported sign-ups and walk-ins') + kpi('Confirmed present', visible.filter(id => presentStates.includes(e.attendance[id])).length, 'Selected element') + kpi('Awaiting verification', visible.filter(id => e.attendance[id] === 'Pending').length, 'Selected element') +
+  ' submitted. Leadership may verify anyone in the operation.</span></div><div class="grid kpis">' + kpi('Scheduled personnel', rowCount, ((e.scheduledCompany ?? dayCompany(e.operationDay)) ? (e.scheduledCompany ?? dayCompany(e.operationDay)) + ' + Brigade HQ' : 'Brigade HQ') + ' · ' + e.operationDay) + kpi('Additional participants', visible.length - rowCount, 'Imported sign-ups and walk-ins') + kpi('Confirmed present', visible.filter(id => presentStates.includes(e.attendance[id])).length, 'Selected element') + kpi('Awaiting verification', visible.filter(id => e.attendance[id] === 'Pending').length, 'Selected element') +
   '</div>' + panel('Operation roster', '<div class="toolbar"><select id="event-select" aria-label="Select operation">' +
   db.events.map((x, i) => '<option value="' + i + '" ' + (i === eventIndex ? 'selected' : '') + '>' + esc(eventLabel(x) + (calendarOperationCancelled(x) ? ' (cancelled)' : '')) + '</option>').join('') +
   '</select>' + status(e.state) + btn('Simulate sync', 'demo-sync', '', allowed) + (hasRole('Administrator') ? btn('Manual JSON import', 'import-signups') : '') + btn('Add personnel', 'add-attendance', '', allowed) + btn('Save draft', 'save-draft', '', allowed) + btn('Submit ' + (global ? 'operation' : 'element'), 'submit-attendance', 'primary', allowed) +

@@ -103,7 +103,7 @@ function org() {
   const company = c => {
     let children = units.filter(u => u.startsWith(c + ' / ') && u.includes('Platoon')), count = db.people.filter(p => p.unit.startsWith(c + ' / ')).length;
     return '<section class="org-company"><div class="org-companyhead"><div><h2>' + esc(c) +
-    '</h2><span class="muted small">Company HQ · 2 platoons · Warden</span></div><strong class="orgcount">' + count +
+    '</h2><span class="muted small">Company HQ · ' + children.length + ' platoons · Warden</span></div><strong class="orgcount">' + count +
     ' personnel</strong></div>' + group(c + ' / Company HQ', null, 'Company headquarters') + children.map(u => '<div class="org-platoon"><h3>' + esc(platoonOf(u)) + '</h3>' + squadNames.map(s => group(u, s, s)).join('') + '</div>').join('') +
     '<div class="org-platoon">' + group(c + ' / Warden', null, 'Warden') +
     '</div></section>'
@@ -258,7 +258,9 @@ function editPerson(id) {
       delete f.role;
       if (!p) n.discordId = ''
     }
+    const oldRank = n.rank;
     Object.assign(n, f, {unit, squad, billet});
+    if (p && oldRank !== n.rank) notifyMember(n, 'Rank updated', oldRank + ' → ' + n.rank, 'Overview');
     if (!p) db.people.push(n);
     save((p ? 'Updated ' : 'Added ') + n.id + ' · ' + n.name)
   })
