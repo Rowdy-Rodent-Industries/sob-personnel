@@ -267,4 +267,65 @@ submit({type:'Mission Maker',result:'Failed',date:'2026-12-30',notes:'Retest adv
 assert.equal(run("db.people.find(p=>p.id==='1002').quals.includes('Mission Maker')"),false);
 assert.match(app.innerHTML,/Retest advised/);
 
-console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes and leaderboard.');
+
+// Calendar: no new community tab, restricted visibility, linked attendance,
+// weekly recurrence, public-only export and idempotent normalized imports.
+run("role='Administrator';page='calendar-admin';render()");
+assert.match(app.innerHTML, /Calendar management/);
+assert.match(app.innerHTML, /Export public JSON/);
+assert.match(app.innerHTML, /Import normalized events/);
+run("let calForm={title:'Calendar operation test',type:'Operation',startDate:'2027-02-05',endDate:'2027-02-05',allDay:'on',visibility:'Community',company:'All / none',shop:'None',description:'Public operation',repeat:'Never'};let [calOp]=saveCalendarForm(calForm)");
+assert.ok(run("db.events.some(e=>e.calendarId===calOp.id&&e.scoreId===calOp.operationId&&e.scheduled[db.people[0].id])"));
+assert.equal(run("db.events.filter(e=>e.date==='2027-02-05').length"),1);
+assert.equal(run("calOp.company"),'Kilo Company');
+assert.throws(()=>run('saveCalendarForm(calForm)'),/operation calendar entry already exists/i);
+assert.throws(()=>run("saveCalendarForm({...calForm,startDate:'2027-02-06',endDate:'2027-02-06'},calOp)"),/linked attendance roster/i);
+run("calendarToggle(calOp.id)");
+submit({});
+assert.equal(run('calOp.status'),'Cancelled');
+assert.equal(run("db.events.filter(e=>e.date==='2027-02-05').length"),1);
+assert.ok(run("!publicCalendarFeed().some(e=>e.id===calOp.id)"));
+run("calendarToggle(calOp.id)");
+submit({});
+assert.equal(run('calOp.status'),'Scheduled');
+run("let [secretEvent]=saveCalendarForm({...calForm,title:'Restricted officer meeting',type:'Meeting',visibility:'Leadership'});let [shopEvent]=saveCalendarForm({...calForm,title:'Restricted shop meeting',type:'Meeting',visibility:'S-Shop',shop:shops[3]});let [adminEvent]=saveCalendarForm({...calForm,title:'Restricted administrator meeting',type:'Meeting',visibility:'Administrators'})");
+assert.ok(run("publicCalendarFeed().every(e=>!e.title.startsWith('Restricted'))"));
+run("role='Member';setDemoViewer(db.people[0].id);page='home';render()");
+assert.match(app.innerHTML,/Upcoming events/);
+assert.match(app.innerHTML,/View calendar/);
+assert.doesNotMatch(app.innerHTML,/Manage events|Restricted officer meeting|Restricted administrator meeting/);
+assert.equal(run("access('calendar-admin')"),false);
+assert.equal(run("nav.flatMap(x=>x[1]).filter(x=>access(x[0])).length"),5);
+assert.equal(run('calendarReadable(secretEvent)'),false);
+assert.equal(run('calendarReadable(shopEvent)'),false);
+assert.throws(()=>run('saveCalendarForm(calForm)'),/Administrator access/);
+run("calendarOpen('2027-02')");
+assert.match(dialog.innerHTML,/February 2027/);
+assert.match(dialog.innerHTML,/Calendar operation test/);
+assert.doesNotMatch(dialog.innerHTML,/Restricted officer meeting/);
+run("setDemoViewer(db.people[1].id)");
+assert.equal(run('calendarReadable(shopEvent)'),true);
+run("role='Leadership'");
+assert.equal(run('calendarReadable(secretEvent)'),true);
+assert.equal(run('calendarReadable(adminEvent)'),false);
+run("role='Administrator';let weekly=saveCalendarForm({...calForm,title:'Weekly training',type:'Training',startDate:'2027-03-01',endDate:'2027-03-01',repeat:'Weekly',repeatThrough:'2027-03-15'})");
+assert.equal(run('weekly.length'),3);
+assert.ok(run('weekly.every(e=>e.seriesId===weekly[0].seriesId)'));
+assert.equal(run("calendarIso('2027-01-01','19:00')"),'2027-01-01T19:00:00-05:00');
+assert.equal(run("calendarIso('2027-07-01','19:00')"),'2027-07-01T19:00:00-04:00');
+assert.throws(()=>run("calendarIso('2027-03-14','02:30')"),/daylight-saving transition/);
+run("let imported={...calForm,type:'Operation',startDate:'2027-02-12',endDate:'2027-02-12',source:'Raid-Helper',externalId:'raid-1',allDay:true,status:'Scheduled'};importCalendarEvents([imported]);importCalendarEvents([{...imported,title:'Updated external operation'}])");
+assert.equal(run("db.calendar.filter(e=>e.externalLinks?.some(l=>l.externalId==='raid-1')).length"),1);
+assert.equal(run("db.events.filter(e=>e.date==='2027-02-12').length"),1);
+assert.ok(run("publicCalendarFeed().some(e=>e.title==='Updated external operation'&&!('externalLinks' in e))"));
+const beforeFailedImport = run('db.calendar.length');
+assert.throws(()=>run("importCalendarEvents([{...imported,type:'Training',externalId:'raid-new'},{...imported,externalId:'raid-bad',startDate:'bad-date'}])"),/valid date range/);
+assert.equal(run('db.calendar.length'),beforeFailedImport);
+// Creating an operation from attendance also creates a linked calendar entry.
+run("page='attendance';render()");
+handlers.click({target:{closest:()=>({dataset:{act:'new-event'},disabled:false})}});
+submit({date:'2027-02-19'});
+assert.ok(run("db.events.some(e=>e.date==='2027-02-19'&&db.calendar.some(c=>c.id===e.calendarId))"));
+assert.ok(run("publicCalendarFeed().every(e=>Object.keys(e).every(k=>['id','title','type','company','enabled','all_day','timezone','starts_at','ends_at','description'].includes(k)))"));
+
+console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication.');

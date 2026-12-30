@@ -1,0 +1,71 @@
+# Copy into sob-docs/.github/workflows/sync-shared-calendar.yml once the public
+# endpoint and Knowledgebase reader are ready. This example is not active.
+name: Sync shared SOB calendar
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17,47 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sob-shared-calendar
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Download and validate public calendar
+        env:
+          CALENDAR_URL: ${{ vars.SOB_PUBLIC_CALENDAR_URL }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, pathlib, urllib.parse, urllib.request
+          url = os.environ["CALENDAR_URL"]
+          if urllib.parse.urlparse(url).scheme != "https":
+              raise SystemExit("Configure an HTTPS public calendar endpoint first.")
+          with urllib.request.urlopen(url, timeout=30) as response:
+              raw = response.read(2_000_001)
+          if len(raw) > 2_000_000:
+              raise SystemExit("Calendar feed too large.")
+          data = json.loads(raw)
+          if not isinstance(data, list):
+              raise SystemExit("Expected a JSON array.")
+          fields = {"id", "title", "type", "company", "enabled", "all_day",
+                    "timezone", "starts_at", "ends_at", "description"}
+          ids = set()
+          for event in data:
+              if not isinstance(event, dict) or set(event) != fields:
+                  raise SystemExit("Unexpected calendar fields; refusing to publish.")
+              if event["enabled"] is not True or type(event["all_day"]) is not bool:
+                  raise SystemExit("Invalid event state.")
+              if not all(isinstance(event[k], str) for k in fields - {"enabled", "all_day"}):
+                  raise SystemExit("Invalid event field type.")
+              if not event["id"] or event["id"] in ids:
+                  raise SystemExit("Missing or duplicate event ID.")
+              ids.add(event["id"])
+              start = datetime.datetime.fromisoformat(event["starts_at"])
+              end = datetime.datetime.fromisoformat(event["ends_at"])
+              if start.tzinfo is None or end.tzinfo is None or end < start:
+                  raise SystemExit("Invalid event timestamps.")
+          dest = pathlib.Path("assets/data/shared-calendar.json")
+          dest.parent.mkdir(parents=True, exist_ok=True)
+          dest.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+      - name: Commit calendar changes
+        run: |
+          git add assets/data/shared-calendar.json
+          if git diff --cached --quiet; then
+            echo "Calendar unchanged"
+          else
+            git config user.name "sob-calendar-sync"
+            git config user.email "sob-calendar-sync@users.noreply.github.com"
+            git commit -m "Update public SOB calendar"
+            git push
+          fi

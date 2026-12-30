@@ -1,0 +1,14 @@
+[
+  {
+    "id": "cal-example",
+    "title": "Kilo Company Operation",
+    "type": "Operation",
+    "company": "Kilo Company",
+    "enabled": true,
+    "all_day": false,
+    "timezone": "America/New_York",
+    "starts_at": "2027-01-08T19:00:00-05:00",
+    "ends_at": "2027-01-08T21:00:00-05:00",
+    "description": "Main operation."
+  }
+]

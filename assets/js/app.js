@@ -306,6 +306,9 @@ function initializeRecordMetadata() {
 upgrade();
 
 initializeRecordMetadata();
+initializeCalendar();
+// Persist generated calendar links immediately so reloading keeps stable IDs.
+try { localStorage.setItem('sob-demo-v1', JSON.stringify(db)); } catch { /* Local preview may disable storage. */ }
 
 let role = sessionStorage.getItem('sob-demo-role') || 'Member',
   logged = sessionStorage.getItem('sob-demo-login') !== 'out',
@@ -374,13 +377,13 @@ const nav = [
     ]
   ],
   ['DEPARTMENTS', [['training', '◇', 'Training'], ['recruitment', '⊕', 'Recruitment']]],
-  ['SYSTEM', [['admin', '⚙', 'Administration']]]
+  ['SYSTEM', [['admin', '⚙', 'Administration'], ['calendar-admin', '◷', 'Calendar management']]]
 ];
 
 // ---- Navigation and permissions ----
 
 function access(p) {
-  return communityPages.includes(p) || (p === 'apply' && role === 'Applicant') || (['dashboard', 'attendance', 'exams', 'awards', 'billets'].includes(p) && hasRole('Leadership')) || (p === 'training' && hasRole('Trainer')) || (p === 'recruitment' && hasRole('Recruiter')) || (p === 'admin' && hasRole('Administrator'))
+  return communityPages.includes(p) || (p === 'apply' && role === 'Applicant') || (['dashboard', 'attendance', 'exams', 'awards', 'billets'].includes(p) && hasRole('Leadership')) || (p === 'training' && hasRole('Trainer')) || (p === 'recruitment' && hasRole('Recruiter')) || (['admin', 'calendar-admin'].includes(p) && hasRole('Administrator'))
 }
 
 function elementWithin(unit, squad, scope = scopeUnit) {
@@ -524,7 +527,7 @@ function eligible(p) {
 // ---- Home and dashboard ----
 
 function home() {
-  let ev = db.events[0];
+  let ev = latestCalendarOperation();
   return '<section class="homehero"><div class="hero-copy"><div class="eyebrow">Special Operations Brigade</div><h1>Republic Command</h1><p>Your service record, unit resources, and operational information in one place.</p><div class="row">' +
   btn('Open my dossier', 'go:profile', 'primary') + (access('dashboard') ? btn('Command dashboard', 'go:dashboard') : '') +
   '</div></div></section><div class="home-section"><h2>Personnel resources</h2><div class="grid homecards">' + [
@@ -542,7 +545,7 @@ function home() {
   '</h3><p>' + esc(desc) +
   '</p><span class="card-action">Open ' + esc(title.toLowerCase()) +
   '</span></div></button>').join('') +
-  '</div></div><section class="panel home-event"><div class="panelheader"><h2>Latest operation</h2>' + status(ev.state) +
+  '</div></div>' + calendarHome() + '<section class="panel home-event"><div class="panelheader"><h2>Latest operation</h2>' + status(ev.state) +
   '</div><div class="row between"><div><h3>' + esc(ev.name) +
   '</h3><p class="muted">' + esc(ev.date) +
   '</p></div>' + (access('attendance') ? btn('View operation roster', 'go:attendance') : '') +
@@ -550,10 +553,10 @@ function home() {
 }
 
 function dashboard() {
-  let active = db.people.filter(p => p.status === 'Active').length, rate = stats(db.events[0]).rate, elig = db.people.filter(eligible).length;
-  let chart = [72, 81, 76, 86, 80, ...db.events.slice(0, 3).reverse().map(e => stats(e).rate)];
+  let active = db.people.filter(p => p.status === 'Active').length, rate = stats(latestCalendarOperation()).rate, elig = db.people.filter(eligible).length;
+  let chart = [72, 81, 76, 86, 80, ...db.events.filter(e => e.date <= calendarToday() && !calendarOperationCancelled(e)).slice(0, 3).reverse().map(e => stats(e).rate)];
   return head('Command overview', 'Brigade personnel readiness and operational activity.', btn('View roster', 'go:personnel', 'primary')) +
-  '<div class="grid kpis">' + kpi('Total personnel', db.people.length, 'All rostered personnel') + kpi('Active duty', active, (db.people.length - active) + ' non-active') + kpi('Latest attendance', rate + '%', db.events[0].name) + kpi('Exam eligible', elig, 'Specialization exams') +
+  '<div class="grid kpis">' + kpi('Total personnel', db.people.length, 'All rostered personnel') + kpi('Active duty', active, (db.people.length - active) + ' non-active') + kpi('Latest attendance', rate + '%', latestCalendarOperation().name) + kpi('Exam eligible', elig, 'Specialization exams') +
   '</div><div class="grid dashgrid">' + panel('Operation attendance', '<div class="chart"><div class="axis"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div><div class="plot">' +
   chart.map((v, i) => '<div class="chartcol"><b>' + v + '%</b><span style="height:' + v * .79 + '%"></span><small>W' + (i + 1) + '</small></div>').join('') +
   '</div></div><p class="small muted">Five illustrative weeks and three recorded demo events.</p>', '<small>8 weeks</small>') + panel('Unit headcount', units.map(u => {
@@ -593,6 +596,7 @@ const views = {
   awards,
   shops: shopPage,
   admin,
+  'calendar-admin': calendarAdmin,
   recruitment,
   apply
 };
@@ -614,7 +618,7 @@ function render() {
   '</span>' + label +
   '</button>').join('') +
   '</nav>').join('') +
-  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v0.8.2</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
+  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.0</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
   '</b></span></div><div class="account"><div class="avatar">CT</div><div class="identity"><strong>' + esc(viewer()?.name || 'Demo operator') +
   ' (demo)</strong><small>' + esc(role) +
   ' access</small></div>' + (role === 'Applicant' ?

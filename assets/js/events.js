@@ -7,6 +7,18 @@ document.addEventListener('click', e => {
   if (!b || b.disabled) return;
   let [a, ...rest] = b.dataset.act.split(':'), v = rest.join(':');
   if (a === 'go') go(v);
+  else if (a === 'calendar-open') calendarOpen();
+  else if (a === 'calendar-open-current') calendarOpen(calendarViewMonth || calendarMonth());
+  else if (a === 'calendar-prev') calendarMoveMonth(-1);
+  else if (a === 'calendar-next') calendarMoveMonth(1);
+  else if (a === 'calendar-day') calendarDay(v);
+  else if (a === 'calendar-detail') calendarDetail(v);
+  else if (a === 'calendar-attendance') calendarAttendance(v);
+  else if (a === 'calendar-edit') calendarEdit(v);
+  else if (a === 'calendar-toggle') calendarToggle(v);
+  else if (a === 'calendar-import') calendarImport();
+  else if (a === 'calendar-export') calendarExport();
+  else if (a === 'calendar-download') calendarDownload();
   else if (a === 'menu') {
     $('.sidebar')?.classList.toggle('open');
     $('.mobile-overlay')?.classList.toggle('open')
@@ -49,7 +61,9 @@ document.addEventListener('click', e => {
       toast('An operation already exists for this date.');
       return false
     }
-    db.events.unshift(makeEvent(f));
+    const operation = makeEvent(f);
+    db.events.unshift(operation);
+    linkOperationCalendar(operation);
     eventIndex = 0;
     attendanceFilter = 'all';
     save('Created ' + eventLabel(f))
@@ -120,6 +134,7 @@ document.addEventListener('click', e => {
       db = seed();
       upgrade();
       initializeRecordMetadata();
+      initializeCalendar();
       eventIndex = 0;
       save('Demo records reset')
     }, 'Reset demo')
