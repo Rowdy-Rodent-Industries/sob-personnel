@@ -66,15 +66,38 @@ function dossier() {
   '</div>' + data)
 }
 
+// Show each authorized Warden seat, including vacancies. A section has ten
+// positions; overall Warden HQ has two. Both use the same catalog as Edit Personnel.
+function wardenSlotRows(element, people) {
+  const remaining = [...people];
+  const rows = element.slots.flatMap(slot => Array.from({length: slot.count}, (_, index) => {
+    const label = slot.billets[0] + (slot.count > 1 ? ' ' + (index + 1) : '');
+    const match = remaining.findIndex(p => slot.billets.includes(p.billet));
+    const person = match === -1 ? null : remaining.splice(match, 1)[0];
+    return '<div class="orgperson"><div><strong>' + esc(label) + '</strong><small>' +
+      (person ? link(person) + ' · ' + esc(person.rank) : 'Unassigned position') +
+      '</small></div>' + status(person ? person.status : 'Vacant') + '</div>';
+  })).join('');
+  return {
+    filled: people.length - remaining.length,
+    html: rows + remaining.map(p =>
+      '<div class="orgperson"><div><strong>' + link(p) + '</strong><small>Awaiting billet assignment</small></div>' +
+      status('Needs review') + '</div>'
+    ).join('')
+  };
+}
+
 function org() {
   const group = (unit, squad, title) => {
     let list = db.people.filter(p => p.unit === unit && (squad === null || p.squad === squad)),
       element = catalog.elements.find(e => e.name === slotElement(unit, squad || '')),
       capacity = element?.capacity;
+    const isWarden = unit === 'Warden HQ' || unit.endsWith(' / Warden');
+    const slots = isWarden ? wardenSlotRows(element, list) : null;
     return '<details class="org-unit" ' + (squad === null ? 'open' : '') + '><summary><span><strong>' + esc(title) + '</strong><small>' + esc(squad ? 'Element' : 'Headquarters / detachment') +
-    '</small></span><span class="orgcount">' + list.length + (capacity ? ' / ' + capacity : '') +
-    ' assigned</span></summary><div class="orgpeople">' + list.map(p => '<div class="orgperson"><div><strong>' + link(p) + '</strong><small>' + esc(p.rank) + ' · ' + esc(p.billet) + '</small></div>' + status(p.status) +
-    '</div>').join('') + (!list.length ? '<p class="muted small">No assigned personnel</p>' : '') +
+    '</small></span><span class="orgcount">' + (slots ? slots.filled : list.length) + (capacity ? ' / ' + capacity : '') +
+    ' assigned</span></summary><div class="orgpeople">' + (slots ? slots.html : list.map(p => '<div class="orgperson"><div><strong>' + link(p) + '</strong><small>' + esc(p.rank) + ' · ' + esc(p.billet) + '</small></div>' + status(p.status) +
+    '</div>').join('') + (!list.length ? '<p class="muted small">No assigned personnel</p>' : '')) +
     '</div></details>'
   };
   const company = c => {
@@ -85,9 +108,9 @@ function org() {
     '<div class="org-platoon">' + group(c + ' / Warden', null, 'Warden') +
     '</div></section>'
   };
-  return head('Order of battle', 'Brigade structure, organized by company, platoon and squad.') +
+  return head('ORBAT', 'Brigade structure, organized by company, platoon and squad.') +
   '<div class="org-root"><div class="mark">SOB</div><div><h2>Special Operations Brigade</h2><p class="muted">Brigade command</p></div><div class="org-rootcount"><strong>' + db.people.filter(p => p.unit !== 'Unassigned').length +
-  '</strong><small>Assigned personnel</small></div></div><div class="org-connector"></div><div class="org-hq">' + group('Brigade HQ', null, 'Brigade headquarters') +
+  '</strong><small>Assigned personnel</small></div></div><div class="org-connector"></div><div class="org-hq">' + group('Brigade HQ', null, 'Brigade headquarters') + group('Warden HQ', null, 'Warden headquarters') +
   '</div><div class="org-connector"></div><div class="org-label">Line companies</div><div class="grid org-grid">' + companies.map(company).join('') +
   '</div><div class="org-label" style="margin-top:24px">Unassigned</div>' + group('Unassigned', null, 'Unassigned personnel')
 }
@@ -197,7 +220,7 @@ function editPerson(id) {
   let company = companyOf(n.unit), platoon = platoonOf(n.unit), squad = n.squad || validSquads(platoon)[0], billets = availableBillets(n.unit, squad, p);
   const selectId = (label, id, items, val, disabled = false) => '<label class="field">' + label + '<select id="' + id + '" ' + (disabled ? 'disabled' : '') + '>' + option(items, val) +
   '</select></label>';
-  modal(p ? 'Edit personnel · ' + p.name : 'Add personnel', fld('Callsign', 'name', n.name) + sel('Rank', 'rank', ranks, n.rank) + '<div class="assignment-grid">' + selectId('Company / brigade', 'person-company', [...companies, 'Brigade HQ', 'Unassigned'], company) + selectId('Platoon / company staff / detachment', 'person-platoon', platoonsFor(company), platoon, !companies.includes(company)) + selectId('Squad', 'person-squad', validSquads(platoon), squad, validSquads(platoon).length === 1) +
+  modal(p ? 'Edit personnel · ' + p.name : 'Add personnel', fld('Callsign', 'name', n.name) + sel('Rank', 'rank', ranks, n.rank) + '<div class="assignment-grid">' + selectId('Company / brigade', 'person-company', [...companies, 'Brigade HQ', 'Warden HQ', 'Unassigned'], company) + selectId('Platoon / company staff / detachment', 'person-platoon', platoonsFor(company), platoon, !companies.includes(company)) + selectId('Squad', 'person-squad', validSquads(platoon), squad, validSquads(platoon).length === 1) +
   '<label class="field">Billet<select id="person-billet" ' + (!billets.length ? 'disabled' : '') +
   '>' + billetPickerOptions(n.unit, squad, p, n.billet) +
   '</select></label>' +

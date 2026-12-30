@@ -42,7 +42,8 @@ const units = [
   ...catalog.companies.flatMap(c => c.platoons.map(p => c.name + ' / ' + p + ' Platoon')),
   ...companies.map(c => c + ' / Warden'),
   'Unassigned',
-  ...companies.map(c => c + ' / Company HQ')
+  ...companies.map(c => c + ' / Company HQ'),
+  'Warden HQ'
 ];
 
 const squadNames = ['Platoon HQ', 'Squad 1', 'Squad 2', 'Squad 3', 'Squad 4'];
@@ -198,6 +199,15 @@ function upgrade() {
     }
     if (p.discordId === undefined) p.discordId = String(100000000000000000n + BigInt(i + 1));
     if (p.role === 'Examiner') p.role = 'Leadership'
+  }
+  // Convert the old generic Warden billet without inventing leadership appointments.
+  // If the seven trooper seats are already occupied, keep the member in their
+  // company Warden section for manual billet review.
+  for (const p of db.people) {
+    if (!p.unit.endsWith(' / Warden') || p.billet !== 'Warden Member') continue;
+    p.legacyUnit = p.unit;
+    p.legacyBillet = p.billet;
+    p.billet = availableBillets(p.unit, '', p).includes('Trooper') ? 'Trooper' : 'Unbilleted';
   }
   for (let e of db.events) {
     if (!e.rosterV2) {
@@ -518,7 +528,7 @@ function home() {
   return '<section class="homehero"><div class="hero-copy"><div class="eyebrow">Special Operations Brigade</div><h1>Republic Command</h1><p>Your service record, unit resources, and operational information in one place.</p><div class="row">' +
   btn('Open my dossier', 'go:profile', 'primary') + (access('dashboard') ? btn('Command dashboard', 'go:dashboard') : '') +
   '</div></div></section><div class="home-section"><h2>Personnel resources</h2><div class="grid homecards">' + [
-    ['organization', 'Order of battle', 'Explore the brigade, companies and detachments.', 'command'],
+    ['organization', 'ORBAT', 'Explore the brigade, companies and detachments.', 'command'],
     ['personnel', 'Personnel', 'Browse member records and qualifications.', 'person'],
     ['leaderboard', 'Operation leaderboard', 'Review individual and unit operation scores.', 'command'],
     ['shops', 'S-Shop directory', 'Find staff and administrative responsibilities.', 'training'],
@@ -563,6 +573,7 @@ function dashboard() {
 let historySearch = '';
 
 let selectedExamPeople = new Set();
+let selectedTrainingPeople = new Set();
 
 const scoreKeys = ['kills', 'vehicleKills', 'revives'];
 

@@ -88,12 +88,14 @@ document.addEventListener('click', e => {
       p.quals = [...trainings.filter((t, i) => f['q' + i]), ...p.quals.filter(t => !trainings.includes(t))];
       save('Updated qualifications for ' + p.id)
     })
-  } else if (a === 'log-training' && can(perms[2])) modal('Log training completion', personSel(v) + sel('Training', 'type', trainings) + sel('Result', 'result', ['Passed', 'Failed', 'Incomplete']) + fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date'), f => {
-    let p = personFrom(f);
-    if (f.result === 'Passed' && !p.quals.includes(f.type)) p.quals.push(f.type);
-    db.trainingLog.unshift({...f, person: p.id + ' · ' + p.name});
-    save(f.type + ' recorded for ' + p.id)
-  });
+  } else if (a === 'log-training' && can(perms[2])) trainingModal();
+  else if (a === 'training-select-visible') {
+    document.querySelectorAll('[data-training-person]').forEach(el => selectedTrainingPeople.add(el.dataset.trainingPerson));
+    renderTrainingPeople();
+  } else if (a === 'training-clear') {
+    selectedTrainingPeople.clear();
+    renderTrainingPeople();
+  }
   else if (a === 'log-exam' && can(perms[3])) examModal();
   else if (a === 'exam-select-visible') {
     document.querySelectorAll('[data-exam-person]').forEach(el => selectedExamPeople.add(el.dataset.examPerson));
@@ -126,6 +128,12 @@ document.addEventListener('click', e => {
 
 document.addEventListener('change', e => {
   let el = e.target;
+  if (el.dataset.trainingPerson) {
+    if (el.checked) selectedTrainingPeople.add(el.dataset.trainingPerson);
+    else selectedTrainingPeople.delete(el.dataset.trainingPerson);
+    $('#training-selection-count').textContent = selectedTrainingPeople.size + ' selected';
+    return;
+  }
   if (el.dataset.examPerson) {
     if (el.checked) selectedExamPeople.add(el.dataset.examPerson);
     else selectedExamPeople.delete(el.dataset.examPerson);
@@ -202,6 +210,10 @@ document.addEventListener('input', e => {
     historySearch = e.target.value;
     $('#exam-history-results').innerHTML = filteredExamHistory();
     return
+  }
+  if (e.target.id === 'training-person-search') {
+    renderTrainingPeople();
+    return;
   }
   if (e.target.id === 'exam-person-search') {
     renderExamPeople();

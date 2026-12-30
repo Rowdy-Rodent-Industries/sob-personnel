@@ -52,6 +52,11 @@ const brigadeSlots = [
 
 window.SOB_DEMO.elements = [
     { name: 'Brigade HQ', capacity: 5, slots: brigadeSlots },
+    // The overall Warden command is separate from the three company sections.
+    { name: 'Warden HQ', capacity: 2, slots: [
+        { count: 1, billets: ['Warden CO'] },
+        { count: 1, billets: ['Warden XO'] }
+    ] },
     ...window.SOB_DEMO.companies.flatMap(company => [
         { name: company.name + ' / Company HQ', capacity: 2, slots: [
             { count: 1, billets: ['Company CO'] },
@@ -79,8 +84,12 @@ window.SOB_DEMO.elements = [
         {
             name: company.name + ' / Warden',
             capacity: 10,
-            // Exact Warden billet titles are still to be confirmed.
-            slots: [{ count: 10, billets: ['Warden Member'] }]
+            slots: [
+                { count: 1, billets: ['Section Lead'] },
+                { count: 1, billets: ['2IC'] },
+                { count: 1, billets: ['3IC'] },
+                { count: 7, billets: ['Trooper'] }
+            ]
         }
     ])
 ];
@@ -154,11 +163,11 @@ const demoAssignments = [
     ['Kilo Company / Charlie Platoon / Squad 1', 'Squad Lead', 'JT', []],
     ['Arca Company / Alpha Platoon / Squad 1', '2IC', 'Trooper', []],
     ['Arca Company / Zulu Platoon / Squad 1', 'Trooper', 'Trooper', []],
-    ['Grey Company / Warden', 'Warden Member', 'Trooper', []],
+    ['Grey Company / Warden', 'Trooper', 'Trooper', []],
     ['Grey Company / Sierra Platoon / Squad 1', 'Trooper', 'Trooper', []],
     ['Grey Company / Bravo Platoon / Squad 1', 'Trooper', 'Trooper', []],
     ['Kilo Company / Echo Platoon / Squad 1', 'Trooper', 'ARC', []],
-    ['Kilo Company / Warden', 'Warden Member', 'Trooper', []],
+    ['Kilo Company / Warden', 'Trooper', 'Trooper', []],
     ['Arca Company / Alpha Platoon / Squad 1', 'Trooper', 'Trooper', []],
     ['Grey Company / Sierra Platoon / Squad 1', 'Trooper', 'Trooper', []]
 ];

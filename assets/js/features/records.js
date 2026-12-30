@@ -51,7 +51,7 @@ function training() {
     ...catalog.trainingGroups.map(g => tagList(g.values.filter(t => p.quals.includes(t)))),
     btn('Edit training', 'edit-training:' + p.id, '', can(perms[2]))
   ]))) +
-  '<div style="margin-top:18px">' + panel('Training submission history', wideRecordTable(['Personnel', 'Training', 'Result', 'Date'], db.trainingLog.map(l => [esc(l.person), esc(l.type), status(l.result), esc(l.date)]))) +
+  '<div style="margin-top:18px">' + panel('Training submission history', wideRecordTable(['Personnel', 'Training', 'Result', 'Date', 'Notes'], db.trainingLog.map(l => [esc(l.person), esc(l.type), status(l.result), esc(l.date), recordNotes(l.notes)]))) +
   '</div>'
 }
 
@@ -70,7 +70,7 @@ function examHistory(list, showNotes = true) {
     esc(l.type),
     status(l.result),
     esc(l.date),
-    showNotes && l.notes ? '<details class="exam-notes"><summary>View notes</summary><p>' + esc(l.notes) + '</p></details>' : '—'
+    showNotes ? recordNotes(l.notes) : '—'
   ]))
 }
 
@@ -90,25 +90,70 @@ function filteredExamHistory() {
   return examHistory(db.examLog.filter(l => canReadExamResults(examOwner(l)) && (!q || [l.person, l.type, l.result, l.date, l.notes].join(' ').toLowerCase().includes(q))))
 }
 
-function renderExamPeople() {
-  let el = $('#exam-person-list');
+// Reusable searchable checklist for batch training and FTX/exam records.
+// The allowed-person predicate keeps the existing permissions for each feature.
+function renderRecordPeople(kind, selection, allowed) {
+  const el = $('#' + kind + '-person-list');
   if (!el) return;
-  let q = ($('#exam-person-search')?.value || '').toLowerCase().trim(),
-    people = db.people.filter(p => within(p) && [p.name, p.id, p.rank, elementLabel(p.unit, p.squad)].join(' ').toLowerCase().includes(q));
-  el.innerHTML = people.map(p => '<label class="checkrow person-choice"><input type="checkbox" data-exam-person="' + esc(p.id) + '" ' + (selectedExamPeople.has(p.id) ? 'checked' : '') +
-  '><span><strong>' + esc(p.name) +
-  ' · ' + esc(p.id) +
-  '</strong><small>' + esc(p.rank + ' · ' + elementLabel(p.unit, p.squad)) +
-  '</small></span></label>').join('') || '<p class="muted">No matching personnel.</p>';
-  $('#exam-selection-count').textContent = selectedExamPeople.size + ' selected';
+  const query = ($('#' + kind + '-person-search')?.value || '').toLowerCase().trim();
+  const people = db.people.filter(p => allowed(p) &&
+    [p.name, p.id, p.rank, elementLabel(p.unit, p.squad)].join(' ').toLowerCase().includes(query));
+  el.innerHTML = people.map(p =>
+    '<label class="checkrow person-choice"><input type="checkbox" data-' + kind + '-person="' +
+    esc(p.id) + '" ' + (selection.has(p.id) ? 'checked' : '') +
+    '><span><strong>' + esc(p.name) + ' · ' + esc(p.id) + '</strong><small>' +
+    esc(p.rank + ' · ' + elementLabel(p.unit, p.squad)) + '</small></span></label>'
+  ).join('') || '<p class="muted">No matching personnel.</p>';
+  $('#' + kind + '-selection-count').textContent = selection.size + ' selected';
+}
+
+function recordPersonPicker(kind) {
+  return '<label class="field">Personnel<input id="' + kind +
+    '-person-search" placeholder="Search names, IDs, ranks or elements" autocomplete="off"></label>' +
+    '<div class="row between"><strong id="' + kind + '-selection-count">0 selected</strong><div class="row">' +
+    btn('Select visible', kind + '-select-visible') + btn('Clear', kind + '-clear') +
+    '</div></div><div class="person-picker" id="' + kind + '-person-list"></div>';
+}
+
+function recordNotes(notes) {
+  return notes ? '<details class="exam-notes"><summary>View notes</summary><p>' + esc(notes) + '</p></details>' : '—';
+}
+
+function renderTrainingPeople() {
+  renderRecordPeople('training', selectedTrainingPeople, () => true);
+}
+
+function trainingModal() {
+  if (!can(perms[2])) return;
+  selectedTrainingPeople = new Set();
+  modal('Log training completion', recordPersonPicker('training') +
+    sel('Training', 'type', trainings) + sel('Result', 'result', ['Passed', 'Failed', 'Incomplete']) +
+    fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
+    '<label class="field">Notes<textarea name="notes" rows="4" placeholder="Optional feedback or observations…"></textarea></label>', f => {
+      if (!can(perms[2])) return false;
+      const people = db.people.filter(p => selectedTrainingPeople.has(p.id));
+      if (!people.length) {
+        toast('Select at least one member.');
+        return false;
+      }
+      if (!trainings.includes(f.type) || !['Passed', 'Failed', 'Incomplete'].includes(f.result)) return false;
+      for (const p of people) {
+        if (f.result === 'Passed' && !p.quals.includes(f.type)) p.quals.push(f.type);
+        db.trainingLog.unshift({...f, personId: p.id, person: p.id + ' · ' + p.name, recordedBy: role});
+      }
+      save(f.type + ' ' + f.result + ' recorded for ' + people.length + ' personnel');
+    }, 'Record completions');
+  renderTrainingPeople();
+}
+
+function renderExamPeople() {
+  renderRecordPeople('exam', selectedExamPeople, within);
 }
 
 function examModal() {
   if (!can(perms[3])) return;
   selectedExamPeople = new Set();
-  modal('Record FTX / exam result', '<label class="field">Personnel<input id="exam-person-search" placeholder="Search names, IDs, ranks or elements" autocomplete="off"></label><div class="row between"><strong id="exam-selection-count">0 selected</strong><div class="row">' +
-  btn('Select visible', 'exam-select-visible') + btn('Clear', 'exam-clear') +
-  '</div></div><div class="person-picker" id="exam-person-list"></div>' + sel('Event / exam', 'type', tracks.flatMap(t => [t.ftx, t.exam])) + sel('Result', 'result', ['Passed', 'Failed', 'Incomplete']) + fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
+  modal('Record FTX / exam result', recordPersonPicker('exam') + sel('Event / exam', 'type', tracks.flatMap(t => [t.ftx, t.exam])) + sel('Result', 'result', ['Passed', 'Failed', 'Incomplete']) + fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
   '<label class="field">Notes<textarea name="notes" rows="4" placeholder="Performance, feedback, retest requirements…"></textarea></label>', f => {
     let people = db.people.filter(p => selectedExamPeople.has(p.id) && within(p));
     if (!people.length) {
