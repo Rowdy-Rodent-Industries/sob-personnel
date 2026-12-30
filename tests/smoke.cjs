@@ -100,8 +100,8 @@ assert.equal(run("db.people[1].exams.includes('ARC Exam')"), true);
 
 // Personnel assignment, occupied billets and S-Shop memberships.
 run("editPerson(db.people[1].id)");
-assert.match(dialog.innerHTML, /person-company/);
-assert.match(dialog.innerHTML, /person-platoon/);
+assert.match(dialog.innerHTML, /person-assignment-group/);
+assert.match(dialog.innerHTML, /person-assignment-element/);
 assert.match(dialog.innerHTML, /person-billet/);
 assert.doesNotMatch(dialog.innerHTML, /Scheduled operation days/);
 assert.match(dialog.innerHTML, /Company HQ/);
@@ -116,9 +116,8 @@ assert.match(run("billetPickerOptions(units[1],'Platoon HQ',db.people[1],'Platoo
 assert.deepEqual(Array.from(run("availableBillets(units[1],'Platoon HQ',null)")), ['Platoon XO']);
 assert.ok(run("availableBillets(units[1],'Platoon HQ',db.people[1]).includes('Platoon CO')"));
 assert.deepEqual(Array.from(run("availableBillets('Arca Company / Company HQ','',null)")), ['Company CO', 'Company XO']);
-node('#person-company').value = 'Arca Company';
-node('#person-platoon').value = 'Alpha Platoon';
-node('#person-squad').value = 'Squad 4';
+node('#person-assignment-group').value = 'Arca Company';
+node('#person-assignment-element').value = 'Arca Company / Alpha Platoon / Squad 4';
 node('#person-billet').value = 'Trooper';
 submit({
   name: 'Edited Echo',
@@ -157,7 +156,7 @@ run("role='Administrator';db.events.unshift(friday);eventIndex=0;page='attendanc
 assert.match(app.innerHTML, /Friday · 2027-01-01/);
 assert.match(app.innerHTML, /Kilo Company \+ Brigade HQ/);
 assert.match(app.innerHTML, /pending-icon/);
-assert.doesNotMatch(app.innerHTML, /Grey Company \/ Sierra Platoon<\/option>/);
+assert.doesNotMatch(app.innerHTML, /value="Grey Company \/ Sierra Platoon/);
 
 
 // Training, shops, organization and role visibility.
@@ -224,10 +223,8 @@ assert.match(app.innerHTML, /ORBAT/);
 assert.doesNotMatch(app.innerHTML, /Order of battle/i);
 run("editPerson(db.people[0].id)");
 assert.match(dialog.innerHTML, /Warden HQ/);
-node('#person-company').value = 'Warden HQ';
-node('#person-platoon').value = '';
-node('#person-squad').value = '';
-handlers.change({target: {id: 'person-company', dataset: {}}});
+node('#person-assignment-group').value = 'Warden HQ';
+handlers.change({target: {id: 'person-assignment-group', value:'Warden HQ', dataset: {elementPicker:'person-assignment', pickerPart:'group'}}});
 assert.match(node('#person-billet').innerHTML, /Warden CO/);
 assert.match(node('#person-billet').innerHTML, /Warden XO/);
 run("let wardenTestPeople=structuredClone(db.people);db.people.push({id:'warden-co-test',unit:'Warden HQ',squad:'',billet:'Warden CO'});");
@@ -365,8 +362,79 @@ assert.throws(()=>run("adminCatalogChange('ranks','Standard','Recruit','Removed 
 run("adminOrganizationChange('Add platoon','Arca Company','','Demo')");
 assert.ok(run("units.includes('Arca Company / Demo Platoon')"));
 assert.deepEqual(Array.from(run("configuredBillets('Arca Company / Demo Platoon','Platoon HQ')")),['Platoon CO','Platoon XO']);
+
+// Callsigns are aliases: set through the admin modal without changing data.
+run("let originalAssignments=JSON.stringify(db.people.map(p=>[p.unit,p.squad,p.billet]));let originalAttendance=JSON.stringify(db.events);callsignEditor('Arca Company / Alpha Platoon')");
+assert.match(dialog.innerHTML,/callsign-editor-group/);
+assert.match(dialog.innerHTML,/name="callsign"/);
+submit({elementPath:'Arca Company / Alpha Platoon',callsign:'Alor'});
+run("callsignEditor('Arca Company / Alpha Platoon / Squad 4')");
+submit({elementPath:'Arca Company / Alpha Platoon / Squad 4',callsign:'Corsair'});
+assert.equal(run('JSON.stringify(db.people.map(p=>[p.unit,p.squad,p.billet]))===originalAssignments'),true);
+assert.equal(run('JSON.stringify(db.events)===originalAttendance'),true);
+assert.equal(run("displayElementLabel('Arca Company / Alpha Platoon','Squad 4')"),'Arca Company / Alor (Alpha Platoon) / Corsair (Squad 4)');
+run("go('organization')");
+assert.match(app.innerHTML,/Alor \(Alpha Platoon\)/);
+assert.match(app.innerHTML,/Corsair \(Squad 4\)/);
+assert.match(app.innerHTML,/Edit callsigns/);
+run("go('personnel');filter='Corsair';render()");
+assert.match(app.innerHTML,/Edited Echo/);
+assert.match(app.innerHTML,/Corsair/);
+run("go('personnel');filter=''");
+const arcaChoices=run("elementPickerChoices(elementFilterPaths(),'Arca Company','Arca Company','filter')");
+assert.match(arcaChoices,/Entire company/);
+assert.match(arcaChoices,/Alor \(Alpha Platoon\) · Corsair \(Squad 4\)/);
+assert.doesNotMatch(arcaChoices,/Grey Company|Kilo Company/);
+// A company choice updates the secondary list and filters the directory.
+node('#unit-filter-group').value='Arca Company';
+handlers.change({target:{value:'Arca Company',dataset:{elementPicker:'unit-filter',pickerPart:'group'}}});
+assert.equal(run('unitFilter'),'Arca Company');
+assert.doesNotMatch(node('#unit-filter-element').innerHTML,/Grey Company|Kilo Company/);
+handlers.change({target:{value:'Arca Company / Alpha Platoon / Squad 4',dataset:{elementPicker:'unit-filter',pickerPart:'detail'}}});
+assert.equal(run('unitFilter'),'Arca Company / Alpha Platoon / Squad 4');
+assert.equal(run("peopleFilter().every(p=>p.unit==='Arca Company / Alpha Platoon'&&p.squad==='Squad 4')"),true);
+run("go('dashboard')");
+assert.match(app.innerHTML,/dashboard-scope-group/);
+assert.match(app.innerHTML,/dashboard-scope-element/);
+node('#dashboard-scope-group').value='Arca Company';
+handlers.change({target:{value:'Arca Company',dataset:{elementPicker:'dashboard-scope',pickerPart:'group'}}});
+assert.equal(run('dashboardScope'),'Arca Company');
+handlers.change({target:{value:'Arca Company / Alpha Platoon / Squad 4',dataset:{elementPicker:'dashboard-scope',pickerPart:'detail'}}});
+assert.equal(run('dashboardScope'),'Arca Company / Alpha Platoon / Squad 4');
+assert.match(app.innerHTML,/Alor \(Alpha Platoon\) \/ Corsair \(Squad 4\)/);
+run("rolePreview()");
+assert.match(dialog.innerHTML,/role-scope-group/);
+assert.match(dialog.innerHTML,/name="scope"/);
+run("role='Trainer';trainingModal()");
+assert.match(dialog.innerHTML,/training-filter-group/);
+node('#training-filter-group').value='Arca Company';
+node('#training-person-search').value='';
+handlers.change({target:{value:'Arca Company',dataset:{elementPicker:'training-filter',pickerPart:'group'}}});
+assert.equal(run('recordElementFilters.training'),'Arca Company');
+assert.doesNotMatch(node('#training-person-list').innerHTML,/Grey Company|Kilo Company/);
+run("role='Administrator';go('attendance');eventIndex=db.events.findIndex(e=>e.date==='2027-01-01');render()");
+assert.match(app.innerHTML,/attendance-element-/);
+assert.ok(run("elementGroups(attendanceAssignmentPaths(currentEvent())).every(g=>['Kilo Company','Brigade HQ'].includes(g))"));
+run("let oldOriginal=currentEvent().originalUnits[db.people[1].id];let oldRSVP=currentEvent().signups[db.people[1].id];updateActualAssignment(currentEvent(),db.people[1].id,'Kilo Company / Echo Platoon / Squad 1')");
+assert.equal(run("currentEvent().actualSquads[db.people[1].id]"),'Squad 1');
+assert.equal(run("currentEvent().originalUnits[db.people[1].id]===oldOriginal&&currentEvent().signups[db.people[1].id]===oldRSVP"),true);
+run("let guest=db.people.find(p=>!Object.hasOwn(currentEvent().attendance,p.id));addAttendanceModal()");
+assert.match(dialog.innerHTML,/walk-in-element-group/);
+const guestId=run('guest.id'), guestName=run('guest.name');
+submit({person:guestId+' · '+guestName,elementPath:'Kilo Company / Echo Platoon / Squad 2'});
+assert.equal(run('currentEvent().actualSquads[guest.id]'),'Squad 2');
+assert.equal(run('currentEvent().scheduled[guest.id]'),false);
+run("role='Member';go('organization')");
+assert.doesNotMatch(app.innerHTML,/Edit callsigns/);
+assert.throws(()=>run("setElementCallsign('Arca Company / Alpha Platoon','Unauthorized')"),/Administrator access/);
+run("role='Administrator'");
+
 run("adminOrganizationChange('Rename platoon','Arca Company','Alpha','Alpha Test')");
 assert.ok(run("units.includes('Arca Company / Alpha Test Platoon')"));
+assert.equal(run("elementCallsign('Arca Company / Alpha Test Platoon')"),'Alor');
+assert.equal(run("elementCallsign('Arca Company / Alpha Test Platoon / Squad 4')"),'Corsair');
+assert.equal(run("elementCallsign('Arca Company / Alpha Platoon')"),'');
+
 assert.equal(run("db.people[1].unit"),'Arca Company / Alpha Test Platoon');
 assert.ok(run("db.events.some(e=>Object.values(e.originalUnits||{}).includes('Arca Company / Alpha Test Platoon'))"));
 run("adminOrganizationChange('Add company','','','Demo','Tuesday')");
@@ -437,5 +505,6 @@ for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
 }
 assert.equal(vm.runInContext("db.people[1].rank",reload),'Demo Senior Specialist');
 assert.ok(vm.runInContext("companies.includes('Demo Company') && units.includes('Arca Company / Alpha Test Platoon')",reload));
+assert.equal(vm.runInContext("elementCallsign('Arca Company / Alpha Test Platoon / Squad 4')",reload),'Corsair');
 
-console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication, persistent calendar rail, admin catalog/organization persistence, scoped dashboard and private notifications.');
+console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication, persistent calendar rail, admin catalog/organization persistence, scoped dashboard, private notifications, dependent element selectors and persistent callsigns.');

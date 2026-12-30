@@ -58,7 +58,7 @@ function adminScopeList() {
 function refreshAdminScopes() {
   replaceItems(scopes, adminScopeList());
   if (!scopes.includes(scopeUnit)) scopeUnit = units[0];
-  if (!['All units', ...units].includes(unitFilter)) unitFilter = 'All units';
+  if (!elementFilterPaths().includes(unitFilter)) unitFilter = 'All units';
   sessionStorage.setItem('sob-scope', scopeUnit);
 }
 
@@ -70,6 +70,7 @@ function persistAdminCatalog() {
   db.adminCatalog = captureAdminCatalog();
   applyAdminCatalog(db.adminCatalog);
   refreshAdminScopes();
+  pruneCallsignPaths();
 }
 
 const adminCatalogKinds = {
@@ -161,6 +162,7 @@ function adminOrganizationName(raw, suffix) {
 function renameOrganizationPath(oldPath, newPath) {
   const rename = v => typeof v === 'string' && (v === oldPath || v.startsWith(oldPath + ' / ')) ?
     newPath + v.slice(oldPath.length) : v;
+  renameCallsignPaths(rename);
   for (const p of db.people) p.unit = rename(p.unit);
   for (const e of db.events) {
     if (e.scheduledCompany) e.scheduledCompany = rename(e.scheduledCompany);
@@ -224,7 +226,8 @@ function adminOrganizationChange(action, company, platoon, name, day) {
 
 function updateAdminOrganizationCompany() {
   const company = $('#admin-org-company'), platoon = $('#admin-org-platoon');
-  if (company && platoon) platoon.innerHTML = option(catalog.companies.find(c => c.name === company.value)?.platoons || [], '');
+  if (company && platoon) platoon.innerHTML = (catalog.companies.find(c => c.name === company.value)?.platoons || [])
+    .map(p => elementOption(p, displayElementLeaf(company.value + ' / ' + p + ' Platoon'), '')).join('');
 }
 
 function adminOrganizationModal() {
@@ -234,7 +237,7 @@ function adminOrganizationModal() {
     '<label class="field">Existing company (for platoon changes or rename)<select name="company" id="admin-org-company">' +
     option(companies, companies[0]) + '</select></label>' +
     '<label class="field">Existing platoon (rename or remove)<select name="platoon" id="admin-org-platoon">' +
-    option(catalog.companies[0]?.platoons || [], '') + '</select></label>' + '<label class="field">New name (add or rename)<input name="name"></label>' +
+    (catalog.companies[0]?.platoons || []).map(p => elementOption(p, displayElementLeaf(companies[0] + ' / ' + p + ' Platoon'), '')).join('') + '</select></label>' + '<label class="field">New name (add or rename)<input name="name"></label>' +
     sel('Operation day (new company only)', 'day', weekdays.filter(d => !Object.values(companyDays).includes(d))) +
     '<p class="muted small">Existing company operation days and billet templates are retained. Only empty elements with no historical records can be removed. A new company starts with a single platoon, company HQ and Warden section.</p>',
     f => {
@@ -288,9 +291,9 @@ function adminCatalogPanel() {
       catalog[spec.key].flatMap(g => g.values).length + ' items</p></div>' + btn('Manage', 'admin-catalog:' + kind) + '</div>'
     ).join('') + '<div class="integration-row"><div><strong>Organization</strong><p class="muted small">' +
     companies.length + ' companies · ' + catalog.companies.reduce((n, c) => n + c.platoons.length, 0) +
-    ' platoons</p></div>' + btn('Manage', 'admin-organization') + '</div></div>' +
+    ' platoons</p></div>' + btn('Manage', 'admin-organization') + btn('Edit callsigns', 'edit-callsigns') + '</div></div>' +
     '<details><summary>View current organization</summary>' +
-    catalog.companies.map(c => '<p class="small">' + esc(c.name + ' · ' + c.operationDay + ' · ' + c.platoons.join(', ')) + '</p>').join('') +
+    catalog.companies.map(c => '<p class="small">' + esc(c.name + ' · ' + c.operationDay + ' · ' + c.platoons.map(p => displayElementLeaf(c.name + ' / ' + p + ' Platoon')).join(', ')) + '</p>').join('') +
     '</details><details><summary>View catalog items</summary>' + Object.values(adminCatalogKinds).map(spec =>
       '<h3>' + esc(spec.label) + '</h3>' + catalog[spec.key].map(g =>
         '<p class="small"><strong>' + esc(g.name) + ':</strong> ' + esc(g.values.join(', ')) + '</p>'
@@ -320,8 +323,8 @@ function adminCsvCell(value) {
 
 function personnelCsv() {
   adminOnly();
-  const rows = [['Personnel ID','Callsign','Rank','Unit','Squad','Billet','Status','Joined','S-Shops','Qualifications','Awards','Passed FTXs','Passed exams'],
-    ...db.people.map(p => [p.id, p.name, p.rank, p.unit, p.squad, p.billet, p.status, p.joined,
+  const rows = [['Personnel ID','Callsign','Rank','Unit','Squad','Assignment display','Billet','Status','Joined','S-Shops','Qualifications','Awards','Passed FTXs','Passed exams'],
+    ...db.people.map(p => [p.id, p.name, p.rank, p.unit, p.squad, displayElementLabel(p.unit,p.squad), p.billet, p.status, p.joined,
       memberships(p).join('; '), p.quals.join('; '), p.awards.join('; '), p.ftx.join('; '), p.exams.join('; ')])];
   return rows.map(row => row.map(adminCsvCell).join(',')).join('\r\n');
 }

@@ -2215,3 +2215,45 @@ td>small.muted {
     white-space: nowrap;
   }
 }
+
+/* Shared company / element selection: short parent list and a dependent child
+   list. Keep full paths in values, with compact callsign-aware labels. */
+.element-picker {
+  display: grid;
+  grid-template-columns: minmax(125px, 1fr) minmax(165px, 1.5fr);
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+  max-width: 100%;
+}
+.element-picker > label,
+.dashboard-scope .element-picker > label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.element-picker select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.toolbar .element-picker {
+  flex: 1 1 360px;
+}
+dialog .element-picker {
+  margin: 12px 0;
+}
+.att-element .element-picker {
+  grid-template-columns: minmax(0, 1fr);
+  width: 220px;
+  max-width: 100%;
+  gap: 5px;
+}
+.att-element .element-picker select {
+  max-width: 100%;
+}
+@media (max-width: 480px) {
+  .element-picker {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

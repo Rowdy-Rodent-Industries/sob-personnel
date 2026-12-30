@@ -25,14 +25,14 @@ function dossierExamView(p) {
 }
 
 function peopleFilter() {
-  return db.people.filter(p => (unitFilter === 'All units' || p.unit === unitFilter) && [p.name, p.id, p.rank, p.unit].join(' ').toLowerCase().includes(filter.toLowerCase()))
+  return db.people.filter(p => unitMatchesFilter(unitFilter, p.unit, p.squad) && [p.name, p.id, p.rank, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()))
 }
 
 function recordToolbar(list) {
   return '<div class="toolbar"><input class="search" id="search" placeholder="Search personnel" aria-label="Search personnel" value="' +
   esc(filter) +
-  '"><select id="unit-filter" aria-label="Filter by unit">' + option(['All units', ...units], unitFilter) +
-  '</select><span class="small muted">' + list.length +
+  '">' + elementPicker('unit-filter', elementFilterPaths(), unitFilter) +
+  '<span class="small muted">' + list.length +
   ' personnel</span></div>'
 }
 
@@ -76,7 +76,7 @@ function examHistory(list, showNotes = true) {
 
 function exams() {
   let list = peopleFilter();
-  return head('FTX / Exams', 'Review passed qualifications and detailed results within your leadership jurisdiction.', btn('Record result', 'log-exam', 'primary', can(perms[3]))) + panel('Personnel records', recordToolbar(list) + table(['Personnel', 'Rank', 'Element', 'Passed FTXs', 'Passed Exams'], list.map(p => [link(p), esc(p.rank), esc(elementLabel(p.unit, p.squad)), tagList(p.ftx), tagList(p.exams)]))) +
+  return head('FTX / Exams', 'Review passed qualifications and detailed results within your leadership jurisdiction.', btn('Record result', 'log-exam', 'primary', can(perms[3]))) + panel('Personnel records', recordToolbar(list) + table(['Personnel', 'Rank', 'Element', 'Passed FTXs', 'Passed Exams'], list.map(p => [link(p), esc(p.rank), esc(displayElementLabel(p.unit, p.squad)), tagList(p.ftx), tagList(p.exams)]))) +
   '<div style="margin-top:18px">' + panel('FTX / Exam history', '<div class="toolbar"><input type="search" id="exam-history-search" class="search" placeholder="Search names, IDs, results, or notes" aria-label="Search FTX and exam history" value="' +
   esc(historySearch) +
   '"></div><div id="exam-history-results">' + filteredExamHistory() +
@@ -96,13 +96,13 @@ function renderRecordPeople(kind, selection, allowed) {
   const el = $('#' + kind + '-person-list');
   if (!el) return;
   const query = ($('#' + kind + '-person-search')?.value || '').toLowerCase().trim();
-  const people = db.people.filter(p => allowed(p) &&
-    [p.name, p.id, p.rank, elementLabel(p.unit, p.squad)].join(' ').toLowerCase().includes(query));
+  const people = db.people.filter(p => allowed(p) && unitMatchesFilter(recordElementFilters[kind], p.unit, p.squad) &&
+    [p.name, p.id, p.rank, displayElementLabel(p.unit, p.squad)].join(' ').toLowerCase().includes(query));
   el.innerHTML = people.map(p =>
     '<label class="checkrow person-choice"><input type="checkbox" data-' + kind + '-person="' +
     esc(p.id) + '" ' + (selection.has(p.id) ? 'checked' : '') +
     '><span><strong>' + esc(p.name) + ' · ' + esc(p.id) + '</strong><small>' +
-    esc(p.rank + ' · ' + elementLabel(p.unit, p.squad)) + '</small></span></label>'
+    esc(p.rank + ' · ' + displayElementLabel(p.unit, p.squad)) + '</small></span></label>'
   ).join('') || '<p class="muted">No matching personnel.</p>';
   $('#' + kind + '-selection-count').textContent = selection.size + ' selected';
 }
@@ -110,6 +110,7 @@ function renderRecordPeople(kind, selection, allowed) {
 function recordPersonPicker(kind) {
   return '<label class="field">Personnel<input id="' + kind +
     '-person-search" placeholder="Search names, IDs, ranks or elements" autocomplete="off"></label>' +
+    elementPicker(kind + '-filter', recordElementPaths(kind), recordElementFilters[kind]) +
     '<div class="row between"><strong id="' + kind + '-selection-count">0 selected</strong><div class="row">' +
     btn('Select visible', kind + '-select-visible') + btn('Clear', kind + '-clear') +
     '</div></div><div class="person-picker" id="' + kind + '-person-list"></div>';
@@ -126,6 +127,7 @@ function renderTrainingPeople() {
 function trainingModal() {
   if (!can(perms[2])) return;
   selectedTrainingPeople = new Set();
+  recordElementFilters.training = 'All units';
   modal('Log training completion', recordPersonPicker('training') +
     sel('Training', 'type', trainings) + sel('Result', 'result', ['Passed', 'Failed', 'Incomplete']) +
     fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
@@ -154,6 +156,7 @@ function renderExamPeople() {
 function examModal() {
   if (!can(perms[3])) return;
   selectedExamPeople = new Set();
+  recordElementFilters.exam = 'All units';
   modal('Record FTX / exam result', recordPersonPicker('exam') + sel('Event / exam', 'type', tracks.flatMap(t => [t.ftx, t.exam])) + sel('Result', 'result', ['Passed', 'Failed', 'Incomplete']) + fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
   '<label class="field">Notes<textarea name="notes" rows="4" placeholder="Performance, feedback, retest requirements…"></textarea></label>', f => {
     let people = db.people.filter(p => selectedExamPeople.has(p.id) && within(p));
@@ -228,7 +231,7 @@ function awards() {
   return head('Awards & decorations', 'Personnel awards, organized by category.') + panel('Personnel awards', recordToolbar(list) + '<p class="muted small">Service Stars are automatic and cannot be manually issued.</p>' + wideRecordTable(['Personnel', 'Rank', 'Element', ...awardGroups.map(g => g.name), 'Service Stars', ''], list.map(p => [
     link(p),
     esc(p.rank),
-    esc(elementLabel(p.unit, p.squad)),
+    esc(displayElementLabel(p.unit, p.squad)),
     ...awardGroups.map(g => tagList(g.values.filter(a => p.awards.includes(a)))),
     tagList(serviceStars(p)),
     personCan(p, perms[4]) ? btn('Edit awards', 'edit-awards:' + p.id) : '—'

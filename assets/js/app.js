@@ -309,6 +309,7 @@ function initializeRecordMetadata() {
 
 if (db.adminCatalog) applyAdminCatalog(db.adminCatalog);
 upgrade();
+db.elementCallsigns ??= {};
 db.notifications ??= [];
 db.notificationReads ??= {};
 for (const application of db.applications) application.notificationId ??= 'application-' + crypto.randomUUID();
@@ -601,7 +602,7 @@ function render() {
   '</span>' + label +
   '</button>').join('') +
   '</nav>').join('') +
-  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.1</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
+  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.1.1</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
   '</b></span></div><div class="account"><div class="avatar">CT</div><div class="identity"><strong>' + esc(viewer()?.name || 'Demo operator') +
   ' (demo)</strong><small>' + esc(role) +
   ' access</small></div>' + (role === 'Applicant' ?

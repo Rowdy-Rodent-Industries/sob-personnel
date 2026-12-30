@@ -29,10 +29,9 @@ function rolePreview() {
   modal('Preview role permissions', '<p class="muted">Select one or more management roles. Community access is always included for members. These roles are simulated.</p>' +
   roles.slice(1).map(r => '<label class="checkrow"><input type="checkbox" name="' + r + '" ' + (roleList().includes(r) ? 'checked' : '') + '>' + r +
   '</label>').join('') + sel('Demo account', 'viewAs', db.people.map(p => p.id + ' · ' + p.name), viewerId() + ' · ' + (viewer()?.name || '')) +
-  '<label class="field">Leadership jurisdiction<select name="scope">' + option(scopes, scopeUnit) +
-  '</select></label>', f => {
+  elementPicker('role-scope', scopes, scopeUnit, 'scope', 'scope', {group:'Leadership company / HQ', detail:'Leadership jurisdiction'}), f => {
     if (f.viewAs) setDemoViewer(f.viewAs.split(' · ')[0]);
-    scopeUnit = f.scope;
+    if (scopes.includes(f.scope)) scopeUnit = f.scope;
     attendanceScope = 'mine';
     sessionStorage.setItem('sob-scope', scopeUnit);
     changeRoles(roles.slice(1).filter(r => f[r]).join(' + ') || 'Member')

@@ -12,15 +12,15 @@ function shopTeamOf(p, shop) {
 }
 
 function roster() {
-  let list = db.people.filter(p => (unitFilter === 'All units' || p.unit === unitFilter) && [p.name, p.id, p.rank, p.billet].join(' ').toLowerCase().includes(filter.toLowerCase()));
+  let list = db.people.filter(p => unitMatchesFilter(unitFilter, p.unit, p.squad) && [p.name, p.id, p.rank, p.billet, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()));
   return head('Personnel directory', 'Search and manage service records.', btn('Add personnel', 'add-person', 'primary', can(perms[0]))) + panel('Personnel records', '<div class="toolbar"><input class="search" id="search" placeholder="Search name, ID, rank or billet" value="' +
   esc(filter) +
-  '"><select id="unit-filter">' + option(['All units', ...units], unitFilter) +
-  '</select><span class="small muted">' + list.length +
+  '">' + elementPicker('unit-filter', elementFilterPaths(), unitFilter) +
+  '<span class="small muted">' + list.length +
   ' personnel</span></div>' + table(['Personnel', 'Rank', 'Assignment', 'Billet', 'Operation day', 'Status', ''], list.map(p => [
     link(p),
     esc(p.rank),
-    esc(elementLabel(p.unit, p.squad)),
+    esc(displayElementLabel(p.unit, p.squad)),
     esc(p.billet),
     esc(scheduledDay(p.unit) || 'Not scheduled'),
     status(p.status),
@@ -35,9 +35,9 @@ function dossier() {
     table(['Field', 'Record'], [
     ['Personnel ID', esc(p.id)],
     ['Date joined', esc(p.joined)],
-    ['Primary unit', esc(elementLabel(p.unit, p.squad))],
+    ['Primary unit', esc(displayElementLabel(p.unit, p.squad))],
     ['Billet', esc(p.billet)],
-    ...(p.legacyBillet ? [['Previous billet', esc(p.legacyUnit + ' · ' + p.legacyBillet)]] : []),
+    ...(p.legacyBillet ? [['Previous billet', esc(displayElementPath(p.legacyUnit) + ' · ' + p.legacyBillet)]] : []),
     ['S-Shops', esc(memberships(p).join(', ') || 'None')],
     ['Demo access role', esc(p.role)]
   ]) :
@@ -59,7 +59,7 @@ function dossier() {
   return head('Personnel dossier', 'Individual service record.', btn('Back to directory', 'go:personnel') + btn('Edit record', 'edit:' + p.id, 'primary', personCan(p, perms[0]))) + panel('Service record', '<div class="profilehead"><div class="avatar">' + esc(p.name.slice(0, 2).toUpperCase()) + '</div><div><h1>' + esc(p.name) +
   '</h1><p class="muted">' + esc(p.id) +
   ' · ' + esc(p.rank) +
-  ' · ' + esc(p.unit) +
+  ' · ' + esc(displayElementLabel(p.unit, p.squad)) +
   '</p></div>' + status(p.status) +
   '</div><div class="grid kpis">' + kpi('Qualifications', p.quals.length, 'Training records') + kpi('Awards', p.awards.filter(a => awardNames.includes(a)).length + serviceStars(p).length, 'Including Service Stars') + kpi('Exams passed', p.exams.length, 'Completed examinations') + kpi('Events present', db.events.filter(e => ['Present', 'Late', 'Partial'].includes(e.attendance[p.id])).length, 'Recorded demo events') +
   '</div><div class="tabstrip">' + ['Overview', 'Attendance', 'Training', 'FTX / Exams', 'Awards', 'Operations'].map(t => btn(t, 'tab:' + t, profileTab === t ? 'active' : '')).join('') +
@@ -104,11 +104,11 @@ function org() {
     let children = units.filter(u => u.startsWith(c + ' / ') && u.includes('Platoon')), count = db.people.filter(p => p.unit.startsWith(c + ' / ')).length;
     return '<section class="org-company"><div class="org-companyhead"><div><h2>' + esc(c) +
     '</h2><span class="muted small">Company HQ · ' + children.length + ' platoons · Warden</span></div><strong class="orgcount">' + count +
-    ' personnel</strong></div>' + group(c + ' / Company HQ', null, 'Company headquarters') + children.map(u => '<div class="org-platoon"><h3>' + esc(platoonOf(u)) + '</h3>' + squadNames.map(s => group(u, s, s)).join('') + '</div>').join('') +
+    ' personnel</strong></div>' + group(c + ' / Company HQ', null, 'Company headquarters') + children.map(u => '<div class="org-platoon"><h3>' + esc(displayElementLeaf(u)) + '</h3>' + squadNames.map(s => group(u, s, displayElementLeaf(elementLabel(u,s)))).join('') + '</div>').join('') +
     '<div class="org-platoon">' + group(c + ' / Warden', null, 'Warden') +
     '</div></section>'
   };
-  return head('ORBAT', 'Brigade structure, organized by company, platoon and squad.') +
+  return head('ORBAT', 'Brigade structure, organized by company, platoon and squad.', hasRole('Administrator') ? btn('Edit callsigns', 'edit-callsigns', 'primary') : '') +
   '<div class="org-root"><div class="mark">SOB</div><div><h2>Special Operations Brigade</h2><p class="muted">Brigade command</p></div><div class="org-rootcount"><strong>' + db.people.filter(p => p.unit !== 'Unassigned').length +
   '</strong><small>Assigned personnel</small></div></div><div class="org-connector"></div><div class="org-hq">' + group('Brigade HQ', null, 'Brigade headquarters') + group('Warden HQ', null, 'Warden headquarters') +
   '</div><div class="org-connector"></div><div class="org-label">Line companies</div><div class="grid org-grid">' + companies.map(company).join('') +
@@ -118,7 +118,7 @@ function org() {
 function billets() {
   return head('Billeting', 'Manage primary appointments and unassigned personnel.', btn('Personnel directory', 'go:personnel')) + panel('Current assignments', table(['Billet', 'Unit', 'Personnel', 'Status', ''], db.people.map(p => [
     esc(p.billet),
-    esc(p.unit),
+    esc(displayElementLabel(p.unit, p.squad)),
     link(p),
     status(p.billet === 'Unassigned' ? 'Vacant' : 'Filled'),
     btn('Reassign', 'edit:' + p.id, '', can(perms[0]))
@@ -131,18 +131,6 @@ function companyOf(unit) {
 
 function platoonOf(unit) {
   return unit.includes(' / ') ? unit.split(' / ')[1] : ''
-}
-
-function platoonsFor(company) {
-  return companies.includes(company) ? catalog.companies.find(c => c.name === company).platoons.map(p => p + ' Platoon').concat('Company HQ', 'Warden') : ['']
-}
-
-function unitFrom(company, platoon) {
-  return companies.includes(company) ? company + ' / ' + platoon : company
-}
-
-function validSquads(platoon) {
-  return platoon.includes('Platoon') ? squadNames : ['']
 }
 
 function slotElement(unit, squad) {
@@ -177,21 +165,14 @@ function billetHint(open) {
     'All positions are filled; select another element.'
 }
 
-function updateAssignment(changed) {
-  let c = $('#person-company'), p = $('#person-platoon'), q = $('#person-squad'), b = $('#person-billet');
-  if (!c || !p || !q || !b) return;
-  let ps = platoonsFor(c.value), currentP = ps.includes(p.value) ? p.value : ps[0];
-  if (changed === 'person-company') currentP = ps[0];
-  p.innerHTML = option(ps, currentP);
-  p.disabled = !companies.includes(c.value);
-  let qs = validSquads(currentP), currentQ = qs.includes(q.value) ? q.value : qs[0];
-  if (changed !== 'person-squad') currentQ = qs[0];
-  q.innerHTML = option(qs, currentQ);
-  q.disabled = qs.length === 1;
-  let bs = availableBillets(unitFrom(c.value, currentP), currentQ, editingPerson);
-  b.innerHTML = billetPickerOptions(unitFrom(c.value, currentP), currentQ, editingPerson, b.value);
-  b.disabled = !bs.length;
-  $('#billet-hint').textContent = billetHint(bs)
+function updateAssignment(path) {
+  const b = $('#person-billet');
+  if (!b || !personAssignmentPaths().includes(path)) return;
+  const {unit, squad} = assignmentParts(path);
+  const open = availableBillets(unit, squad, editingPerson);
+  b.innerHTML = billetPickerOptions(unit, squad, editingPerson, b.value);
+  b.disabled = !open.length;
+  $('#billet-hint').textContent = billetHint(open);
 }
 
 function editPerson(id) {
@@ -217,12 +198,17 @@ function editPerson(id) {
     exams: [],
     specialization: 'Trooper'
   };
-  let company = companyOf(n.unit), platoon = platoonOf(n.unit), squad = n.squad || validSquads(platoon)[0], billets = availableBillets(n.unit, squad, p);
-  const selectId = (label, id, items, val, disabled = false) => '<label class="field">' + label + '<select id="' + id + '" ' + (disabled ? 'disabled' : '') + '>' + option(items, val) +
-  '</select></label>';
-  modal(p ? 'Edit personnel · ' + p.name : 'Add personnel', fld('Callsign', 'name', n.name) + sel('Rank', 'rank', ranks, n.rank) + '<div class="assignment-grid">' + selectId('Company / brigade', 'person-company', [...companies, 'Brigade HQ', 'Warden HQ', 'Unassigned'], company) + selectId('Platoon / company staff / detachment', 'person-platoon', platoonsFor(company), platoon, !companies.includes(company)) + selectId('Squad', 'person-squad', validSquads(platoon), squad, validSquads(platoon).length === 1) +
+  const paths = personAssignmentPaths();
+  const currentPath = elementLabel(n.unit, n.squad || (platoonOf(n.unit).endsWith(' Platoon') ? 'Platoon HQ' : ''));
+  if (!paths.length) { toast('No assignment elements in your jurisdiction.'); return; }
+  const chosen = paths.includes(currentPath) ? currentPath : paths[0];
+  const assignment = assignmentParts(chosen);
+  const billets = availableBillets(assignment.unit, assignment.squad, p);
+  modal(p ? 'Edit personnel · ' + p.name : 'Add personnel', fld('Callsign', 'name', n.name) +
+  sel('Rank', 'rank', ranks, n.rank) + elementPicker('person-assignment', paths, chosen, 'assignment', '', {group:'Company / headquarters', detail:'Platoon / squad / HQ'}) +
+  '<div class="assignment-grid">' +
   '<label class="field">Billet<select id="person-billet" ' + (!billets.length ? 'disabled' : '') +
-  '>' + billetPickerOptions(n.unit, squad, p, n.billet) +
+  '>' + billetPickerOptions(assignment.unit, assignment.squad, p, n.billet) +
   '</select></label>' +
   '</div><p class="muted small" id="billet-hint">' + esc(billetHint(billets)) +
   '</p>' + sel('Specialization', 'specialization', catalog.catalogs.specializations, n.specialization || 'Trooper') + sel('Status', 'status', ['Active', 'LOA', 'Reserve', 'Inactive', 'Discharged'], n.status) + fld('Date joined', 'joined', n.joined, 'date') +
@@ -232,11 +218,13 @@ function editPerson(id) {
     sel('Demo role', 'role', roles, n.role) + '<label class="field">Discord user ID<input name="discordId" value="' + esc(n.discordId || '') +
   '"></label>' :
     ''), f => {
-    let company = $('#person-company').value,
-      platoon = $('#person-platoon').value,
-      squad = $('#person-squad').value,
-      unit = unitFrom(company, platoon),
-      billet = $('#person-billet').value;
+    const path = $('#person-assignment-element').value;
+    const {unit, squad} = assignmentParts(path);
+    const billet = $('#person-billet').value;
+    if (!personAssignmentPaths().includes(path)) {
+      toast('Select an available assignment.');
+      return false;
+    }
     if (!within({unit, squad})) {
       toast('Assignment is outside your jurisdiction.');
       return false

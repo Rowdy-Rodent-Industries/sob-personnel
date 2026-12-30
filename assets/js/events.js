@@ -7,6 +7,7 @@ document.addEventListener('click', e => {
   if (!b || b.disabled) return;
   let [a, ...rest] = b.dataset.act.split(':'), v = rest.join(':');
   if (a === 'go') go(v);
+  else if (a === 'edit-callsigns' && hasRole('Administrator')) callsignEditor(v);
   else if (a === 'admin-catalog' && hasRole('Administrator')) adminCatalogModal(v);
   else if (a === 'admin-organization' && hasRole('Administrator')) adminOrganizationModal();
   else if (a === 'admin-role-mappings' && hasRole('Administrator')) adminRoleMappingsModal();
@@ -158,17 +159,13 @@ document.addEventListener('click', e => {
 
 document.addEventListener('change', e => {
   let el = e.target;
+  if (handleElementPickerChange(el)) return;
   if (el.id === 'admin-catalog-group' && hasRole('Administrator')) {
     updateAdminCatalogGroup();
     return;
   }
   if (el.id === 'admin-org-company' && hasRole('Administrator')) {
     updateAdminOrganizationCompany();
-    return;
-  }
-  if (el.id === 'dashboard-scope') {
-    if (dashboardScopes().includes(el.value)) dashboardScope = el.value;
-    render();
     return;
   }
   if (el.dataset.trainingPerson) {
@@ -183,16 +180,8 @@ document.addEventListener('change', e => {
     $('#exam-selection-count').textContent = selectedExamPeople.size + ' selected';
     return
   }
-  if (el.id === 'person-company' || el.id === 'person-platoon' || el.id === 'person-squad') {
-    updateAssignment(el.id);
-    return
-  }
   if (el.id === 'score-event') {
     scoreEvent = el.value;
-    render()
-  }
-  if (el.id === 'unit-filter') {
-    unitFilter = el.value;
     render()
   }
   if (el.id === 'event-select') {
@@ -212,25 +201,6 @@ document.addEventListener('change', e => {
     let ev = currentEvent();
     ev.attendance[el.dataset.att] = el.value;
     if (ev.submitted) delete ev.submitted[el.dataset.att];
-    ev.state = 'Draft';
-    render()
-  }
-  if (el.dataset.element && can(perms[1])) {
-    let ev = currentEvent();
-    if (!eventUnits(ev).includes(el.value)) {
-      toast('Select an element operating on this date.');
-      return
-    }
-    ev.units[el.dataset.element] = el.value;
-    ev.actualSquads[el.dataset.element] = '';
-    if (ev.submitted) delete ev.submitted[el.dataset.element];
-    ev.state = 'Draft';
-    render()
-  }
-  if (el.dataset.squad && can(perms[1])) {
-    let ev = currentEvent();
-    ev.actualSquads[el.dataset.squad] = el.value;
-    if (ev.submitted) delete ev.submitted[el.dataset.squad];
     ev.state = 'Draft';
     render()
   }

@@ -43,7 +43,8 @@ function scoreValue(r) {
 
 function scoreRows() {
   ensureScoreData();
-  return db.operationScores.filter(r => (scoreEvent === 'all' || r.eventId === scoreEvent) && db.people.some(p => p.id === r.personId))
+  return db.operationScores.filter(r => (scoreEvent === 'all' || r.eventId === scoreEvent) && db.people.some(p => p.id === r.personId) &&
+    unitMatchesFilter(unitFilter, r.unit, db.events.find(e => e.scoreId === r.eventId && e.units?.[r.personId] === r.unit)?.actualSquads?.[r.personId] || ''))
 }
 
 function aggregateScores(rows, mode) {
@@ -65,9 +66,9 @@ function aggregateScores(rows, mode) {
 function leaderboard() {
   let rows = scoreRows(), mode = scoreMode, ranked = aggregateScores(rows, mode), canScore = can(perms[7]);
   let display = ranked.filter(a => mode === 'Unit' ?
-    a.key.toLowerCase().includes(filter.toLowerCase()) :
-    [a.person.name, a.person.id, a.person.rank, a.person.unit].join(' ').toLowerCase().includes(filter.toLowerCase()));
-  let podium = ranked.slice(0, 3).map((a, i) => '<div class="score-podium"><span class="rank-medal rank-' + (i + 1) + '">' + (i + 1) + '</span><div><h3>' + esc(mode === 'Unit' ? a.key : a.person.name) +
+    displayElementPath(a.key).toLowerCase().includes(filter.toLowerCase()) :
+    [a.person.name, a.person.id, a.person.rank, displayElementLabel(a.person.unit,a.person.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()));
+  let podium = ranked.slice(0, 3).map((a, i) => '<div class="score-podium"><span class="rank-medal rank-' + (i + 1) + '">' + (i + 1) + '</span><div><h3>' + esc(mode === 'Unit' ? displayElementPath(a.key) : a.person.name) +
   '</h3><p class="muted small">' + esc(mode === 'Unit' ? a.members.size + ' scored members' : a.person.rank + ' · ' + a.person.id) +
   '</p></div><div class="score-num"><strong>' + esc(mode === 'Unit' ? (a.points / a.count).toFixed(1) : a.points) +
   '</strong><small>' + (mode === 'Unit' ? 'Avg pts' : 'Total pts') +
@@ -77,7 +78,7 @@ function leaderboard() {
     return mode === 'Unit' ?
       [
       String(idx),
-      esc(a.key),
+      esc(displayElementPath(a.key)),
       String(a.members.size),
       String(a.count),
       String(a.kills),
@@ -89,7 +90,7 @@ function leaderboard() {
       [
       String(idx),
       link(a.person),
-      esc(a.person.unit),
+      esc(displayElementLabel(a.person.unit,a.person.squad)),
       String(a.count),
       String(a.kills),
       String(a.vehicleKills),
@@ -102,7 +103,7 @@ function leaderboard() {
     return [
       esc(e?.name || 'Archived operation'),
       link(p),
-      esc(r.unit),
+      esc(displayElementLabel(r.unit, e?.units?.[r.personId] === r.unit ? e.actualSquads?.[r.personId] || '' : '')),
       String(r.kills || 0),
       String(r.vehicleKills || 0),
       String(r.revives || 0),
@@ -119,7 +120,7 @@ function leaderboard() {
   '</option>').join('') +
   '</select><input class="search" id="search" placeholder="Search ' + (mode === 'Unit' ? 'units' : 'personnel') +
   '" value="' + esc(filter) +
-  '" aria-label="Search rankings"></div>' + (podium ? '<div class="grid score-top">' + podium + '</div>' : '') + table(mode === 'Unit' ?
+  '" aria-label="Search rankings">' + elementPicker('unit-filter', elementFilterPaths(), unitFilter) + '</div>' + (podium ? '<div class="grid score-top">' + podium + '</div>' : '') + table(mode === 'Unit' ?
     [
     'Rank',
     'Unit at operation',

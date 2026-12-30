@@ -139,7 +139,7 @@ function attendance() {
     rowCount = visible.filter(id => e.scheduled[id]).length;
   return head('Operation attendance', 'Select a date to review its scheduled company and additional participants.', btn('Create operation', 'new-event', 'primary', allowed)) +
   (calendarOperationCancelled(e) ? '<div class="notice">Calendar event cancelled. Attendance record retained for reference.</div>' : '') + '<div class="notice"><strong>Raid-Helper · Not connected</strong> &nbsp; Automatic sign-up synchronization requires the backend integration. Demo refresh uses fictional responses; presence is never inferred from an RSVP.</div><div class="toolbar attendance-scope"><label>View <select id="attendance-scope"><option value="mine" ' + (attendanceScope === 'mine' ? 'selected' : '') +
-  '>My element · ' + esc(hasRole('Administrator') ? 'Brigade HQ' : scopeUnit) +
+  '>My element · ' + esc(hasRole('Administrator') ? 'Brigade HQ' : displayElementPath(scopeUnit)) +
   '</option><option value="all" ' + (attendanceScope === 'all' ? 'selected' : '') +
   '>Entire operation</option></select></label><span class="muted">Showing ' + visible.length +
   ' of ' + ids.length +
@@ -171,16 +171,12 @@ function attendance() {
     if (!p) return [esc(id), '—', '—', '—', '—', '—'];
     return [
       link(p),
-      esc(elementLabel(e.originalUnits[id] || p.unit, e.originalSquads[id])),
+      esc(displayElementLabel(e.originalUnits[id] || p.unit, e.originalSquads[id])),
       e.scheduled[id] ? esc(e.dayBillets[id] || 'Assigned') + '<br>' + status('Scheduled') : status('Additional'),
       status(e.signups[id]) + '<br><span class="small muted">' + esc(e.sources[id]) + '</span>',
-      '<div class="att-element"><select aria-label="Actual platoon for ' + esc(p.name) + '" data-element="' + id + '">' + option([
-        ...new Set([...eventUnits(e), ...(e.units[id] && !eventUnits(e).includes(e.units[id]) ? [e.units[id]] : [])])
-      ], e.units[id]) +
-      '</select><select aria-label="Actual squad for ' + esc(p.name) +
-      '" data-squad="' + id +
-      '">' + option(['', ...validSquads(platoonOf(e.units[id])).filter(Boolean)], e.actualSquads[id] || '') +
-      '</select></div>',
+      '<div class="att-element">' + elementPicker('attendance-element-' + id,
+        attendanceAssignmentPaths(e, id), elementLabel(e.units[id], e.actualSquads[id] || ''), 'actual', '',
+        {group:'Actual company / HQ', detail:'Actual element'}) + '</div>',
       '<div class="attendance-state ' + (e.attendance[id] === 'Pending' ? 'needs-verification' : '') + '">' + (e.attendance[id] === 'Pending' ? '<span class="pending-icon" title="Attendance pending" aria-label="Needs verification">!</span>' : '') +
       '<select aria-label="Attendance for ' + esc(p.name) +
       '" data-att="' + id +
@@ -239,13 +235,20 @@ function addAttendanceModal() {
     toast('All personnel are already on the roster.');
     return
   }
-  modal('Add walk-in personnel', sel('Personnel', 'person', people.map(p => p.id + ' · ' + p.name)) + sel('Actual platoon / HQ', 'element', eventUnits(e), eventUnits(e).includes(scopeUnit.split(' / ').slice(0, 2).join(' / ')) ?
-    scopeUnit.split(' / ').slice(0, 2).join(' / ') :
-    eventUnits(e).find(u => u.endsWith('Company HQ'))) + sel('Actual squad', 'squad', ['', ...squadNames], scopeUnit.split(' / ')[2] || ''), f => {
-    let p = personFrom(f);
+  const paths = attendanceAssignmentPaths(e);
+  const preferred = paths.includes(scopeUnit) ? scopeUnit :
+    paths.find(path => path === (dayCompany(e.operationDay) + ' / Company HQ')) || paths[0];
+  modal('Add walk-in personnel', sel('Personnel', 'person', people.map(p => p.id + ' · ' + p.name)) +
+    elementPicker('walk-in-element', paths, preferred, 'actual', 'elementPath', {group:'Actual company / HQ', detail:'Actual element'}), f => {
+    const p = personFrom(f);
+    if (!p || !attendanceAssignmentPaths(e).includes(f.elementPath)) {
+      toast('Select a valid operating element.');
+      return false;
+    }
+    const {unit, squad} = assignmentParts(f.elementPath);
     addRosterRow(e, p, false, 'No response', 'Manual walk-in');
-    e.units[p.id] = f.element;
-    e.actualSquads[p.id] = f.squad;
+    e.units[p.id] = unit;
+    e.actualSquads[p.id] = squad;
     e.state = 'Draft';
     save('Added ' + p.id + ' to ' + e.name)
   }, 'Add to roster')
@@ -256,4 +259,21 @@ function updateMatch(id) {
     billet = document.querySelector('[data-day="' + id + '"]'),
     out = document.querySelector('[data-match="' + id + '"]');
   if (sign && billet && out) out.innerHTML = status(matchState(sign.value, billet.value))
+}
+
+// Changing the actual element never rewrites the original billet or RSVP.
+function updateActualAssignment(event, id, path) {
+  if (!can(perms[1]) || !Object.hasOwn(event.attendance, id)) return;
+  const previous = elementLabel(event.units[id], event.actualSquads[id] || '');
+  if (path === previous) return;
+  if (!attendanceAssignmentPaths(event).includes(path)) {
+    toast('Select an element operating on this date.');
+    return;
+  }
+  const {unit, squad} = assignmentParts(path);
+  event.units[id] = unit;
+  event.actualSquads[id] = squad;
+  if (event.submitted) delete event.submitted[id];
+  event.state = 'Draft';
+  render();
 }

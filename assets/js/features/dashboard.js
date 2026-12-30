@@ -77,7 +77,7 @@ function dashboardBreakdown(m) {
     const list = m.roster.filter(p => child.exact ? p.unit === child.scope : dashboardScopeMatches(child.scope, p.unit, p.squad));
     const count = child.exact ? catalog.elements.find(e => e.name === child.scope)?.capacity || 0 :
       catalog.elements.filter(e => dashboardElementMatches(child.scope, e.name)).reduce((n, e) => n + e.capacity, 0);
-    return '<div class="barline"><div class="row between"><span>' + esc(child.name) + '</span><strong>' +
+    return '<div class="barline"><div class="row between"><span>' + esc(elementCallsign(child.scope) ? displayElementLeaf(child.scope) : child.name) + '</span><strong>' +
       list.length + (count ? ' / ' + count : '') + '</strong></div><div class="track"><div class="fill" style="width:' +
       Math.min(100, count ? list.length / count * 100 : 0) + '%"></div></div></div>';
   }).join('');
@@ -90,8 +90,7 @@ function dashboard() {
   const rate = totals.scheduled ? Math.round(totals.attended / totals.scheduled * 100) + '%' : '—';
   const basicRate = m.roster.length && m.basic.length ? Math.round(m.basicComplete / m.roster.length * 100) + '%' : '—';
   return head('Command overview', 'Readiness for your selected leadership jurisdiction.') +
-    '<div class="toolbar dashboard-scope"><label>Command element <select id="dashboard-scope">' +
-    option(dashboardScopes(), m.scope) + '</select></label><span class="muted small">Scope: ' + esc(m.scope) + '</span></div>' +
+    '<div class="toolbar dashboard-scope">' + elementPicker('dashboard-scope', dashboardScopes(), m.scope, 'scope', '', {group:'Company / headquarters', detail:'Command element'}) + '<span class="muted small">Scope: ' + esc(displayElementPath(m.scope)) + '</span></div>' +
     '<div class="grid kpis">' +
     kpi('Personnel strength', m.occupied + ' / ' + m.capacity, m.roster.length + ' rostered · ' + m.active + ' active') +
     kpi('Attendance', rate, 'Verified scheduled attendance · last 6 operations') +
