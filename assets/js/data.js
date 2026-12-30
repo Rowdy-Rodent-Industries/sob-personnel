@@ -29,18 +29,18 @@ window.SOB_DEMO = {
             : i % 4 === 0 ? ['Campaign Medal'] : []
     })),
     operations: [
-        { id: 'nightfall', name: 'Operation Nightfall', date: '2026-12-19' },
-        { id: 'sentinel', name: 'Operation Sentinel', date: '2026-12-12' },
-        { id: 'vanguard', name: 'Operation Vanguard', date: '2026-12-05' }
+        { id: 'nightfall', name: 'Sunday · 2026-12-20', date: '2026-12-20' },
+        { id: 'sentinel', name: 'Saturday · 2026-12-19', date: '2026-12-19' },
+        { id: 'vanguard', name: 'Friday · 2026-12-18', date: '2026-12-18' }
     ]
 };
 
-// Official organizational structure. One shared command slot per platoon:
-// either Platoon Leader or Platoon Sergeant, not both.
+// Official organizational structure; CO and XO are distinct platoon HQ seats.
+// Company HQ has exactly one CO and one XO seat.
 window.SOB_DEMO.companies = [
-    { name: 'Arca Company', platoons: ['Alpha', 'Zulu'] },
-    { name: 'Grey Company', platoons: ['Sierra', 'Bravo'] },
-    { name: 'Kilo Company', platoons: ['Echo', 'Charlie'] }
+    { name: 'Arca Company', operationDay: 'Saturday', platoons: ['Alpha', 'Zulu'] },
+    { name: 'Grey Company', operationDay: 'Sunday', platoons: ['Sierra', 'Bravo'] },
+    { name: 'Kilo Company', operationDay: 'Friday', platoons: ['Echo', 'Charlie'] }
 ];
 
 // Each element is a leaf that can hold personnel. Slot groups with
@@ -53,13 +53,17 @@ const brigadeSlots = [
 window.SOB_DEMO.elements = [
     { name: 'Brigade HQ', capacity: 5, slots: brigadeSlots },
     ...window.SOB_DEMO.companies.flatMap(company => [
+        { name: company.name + ' / Company HQ', capacity: 2, slots: [
+            { count: 1, billets: ['Company CO'] },
+            { count: 1, billets: ['Company XO'] }
+        ] },
         ...company.platoons.flatMap(platoon => {
             const path = company.name + ' / ' + platoon + ' Platoon';
             return [
                 {
                     name: path,
-                    capacity: 1,
-                    slots: [{ count: 1, billets: ['Platoon Leader', 'Platoon Sergeant'] }]
+                    capacity: 2,
+                    slots: [{ count: 1, billets: ['Platoon CO'] }, { count: 1, billets: ['Platoon XO'] }]
                 },
                 ...Array.from({ length: 4 }, (_, index) => ({
                     name: path + ' / Squad ' + (index + 1),
@@ -142,8 +146,8 @@ window.SOB_DEMO.shops = [
 
 const demoAssignments = [
     ['Brigade HQ', 'Brigade Commander', 'RC', ['S-1 · Admin']],
-    ['Arca Company / Alpha Platoon', 'Platoon Leader', 'Trooper', ['S-2 · Missions']],
-    ['Arca Company / Zulu Platoon', 'Platoon Sergeant', 'Trooper', []],
+    ['Arca Company / Alpha Platoon', 'Platoon CO', 'Trooper', ['S-2 · Missions']],
+    ['Arca Company / Zulu Platoon', 'Platoon XO', 'Trooper', []],
     ['Grey Company / Sierra Platoon / Squad 1', 'Squad Lead', 'Trooper', ['S-4 · Development']],
     ['Grey Company / Bravo Platoon / Squad 1', 'Squad Lead', 'ARC', []],
     ['Kilo Company / Echo Platoon / Squad 1', 'Squad Lead', 'ARC', ['S-3 · Training']],

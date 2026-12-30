@@ -48,3 +48,34 @@
 .org-platoon{margin:12px 0 18px}.org-platoon>h3{color:var(--cyan);margin:8px 0 10px;font-size:17px}
 .org-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:1100px){.org-grid{grid-template-columns:1fr}}
+
+/* v0.8: company scheduling and non-scrolling personnel records */
+.shop-checkboxes{border:1px solid var(--line);padding:12px;margin:18px 0;min-width:0}
+.shop-checkboxes legend{color:var(--cyan);font-weight:600;padding:0 6px}
+.shop-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+.attendance-state{display:flex;align-items:center;gap:7px;min-width:0}
+.attendance-state select{min-width:0}
+.pending-icon{display:inline-grid;place-items:center;width:23px;height:23px;flex:0 0 23px;border:1px solid #ffd166;border-radius:50%;color:#ffd166;background:#49391e;font-weight:800;font-size:16px;line-height:1}
+.attendance-state.needs-verification select{color:#ffe19c;border-color:#b18437;background:#2e2618}
+.wide-records{width:100%;min-width:0;container-type:inline-size}
+.record-table{width:100%;table-layout:fixed;white-space:normal}
+.record-table th,.record-table td{padding:11px 8px;vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+.record-table th{font-size:12px;letter-spacing:.2px}
+.record-table .recordchips{min-width:0;max-width:100%;width:100%;display:flex;flex-wrap:wrap;gap:5px}
+.record-table .qualchip{white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:13px}
+.record-table .linkbtn,.record-table .btn{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.record-table .btn{padding:7px 8px}
+.record-table .linkbtn .small{display:block}
+@container (max-width:930px){
+  .record-table,.record-table tbody{display:block}
+  .record-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .record-table tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid #27495d;margin-bottom:12px;background:#0c2233}
+  .record-table td{display:block;min-width:0;padding:12px;border-bottom:1px solid #203d50}
+  .record-table td:first-child{grid-column:1/-1;background:#143246;padding:12px 14px}
+  .record-table td:last-child{border-bottom:0}
+  .record-table td:before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;font-weight:600;margin-bottom:7px;text-transform:uppercase;letter-spacing:.4px}
+  .record-table td:first-child .linkbtn .small{display:inline;margin-left:8px}
+  .record-table td[data-label="Actions"]{grid-column:1/-1}
+}
+@container (max-width:560px){.record-table tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.shop-options{grid-template-columns:1fr}}
