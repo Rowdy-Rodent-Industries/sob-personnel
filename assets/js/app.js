@@ -1,178 +1,644 @@
+// Shared app state, permissions, navigation and reusable UI.
+// Feature implementations are in features/. Event handlers are in events.js.
+
 'use strict';
-const $=s=>document.querySelector(s), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names=['Atlas','Echo','Vex','Cipher','Warden','Rook','Nova','Flint','Sable','Bolt','Ghost','Havoc','Ash','Vector','Talon','Cinder','Dax','Spectre','Kite','Ranger','Sparks','Drift','Frost','Relay'];
-const catalog=window.SOB_DEMO;
-const companies=catalog.companies.map(c=>c.name);
-const units=['Brigade HQ',...catalog.companies.flatMap(c=>c.platoons.map(p=>c.name+' / '+p+' Platoon')),...companies.map(c=>c+' / Warden'),'Unassigned',...companies.map(c=>c+' / Company HQ')];
-const squadNames=['Platoon HQ','Squad 1','Squad 2','Squad 3','Squad 4'];
-const companyDays=Object.fromEntries(catalog.companies.map(c=>[c.name,c.operationDay]));
-function dayCompany(day){return companies.find(c=>companyDays[c]===day)||''}
-function scheduledDay(unit){return unit==='Brigade HQ'?'Every operation':companyDays[companyOf(unit)]||''}
-function requiredForDay(p,day,unit=p.unit,billet=p.billet){return (unit==='Brigade HQ'||(!!dayCompany(day)&&scheduledDay(unit)===day))&&billet!=='Unbilleted'&&!['Inactive','Discharged'].includes(p.status)}
-function eventLabel(e){return weekday(e.date)+' · '+e.date}
-function eventUnits(e){const c=dayCompany(weekday(e.date));return c?units.filter(u=>u==='Brigade HQ'||u.startsWith(c+' / ')):units.filter(u=>u!=='Unassigned')}
-function actualDefault(e,p){return eventUnits(e).includes(p.unit)?p.unit:(eventUnits(e).find(u=>u.endsWith('Company HQ'))||eventUnits(e)[0]||p.unit)}
-function memberships(p){return p.shops||[]}
-function shopTeamOf(p,shop){return p.shopAssignments?.[shop]||''}
 
-const legacyUnits={'Alpha Company / 1st Platoon':units[1],'Alpha Company / 2nd Platoon':units[2],'Bravo Company / 1st Platoon':units[3],'Bravo Company / 2nd Platoon':units[4]};
-const normalizedUnit=u=>legacyUnits[u]||u;
-const elementLabel=(unit,squad)=>unit+(squad?' / '+squad:'');
-const ranks=catalog.catalogs.ranks;
-const trainings=catalog.catalogs.training;
-const awardGroups=catalog.awardGroups,awardNames=catalog.catalogs.awards,tracks=catalog.specializationTracks;
-const shops=catalog.shops.map(([code,name])=>code+' · '+name);
-const perms=['Manage personnel & billets','Record attendance','Log training','Manage examinations','Issue awards','Manage S-Shop staffing','Manage roles','Manage operation scores','Review applications'];
-const roles=['Member','Leadership','Trainer','Recruiter','Administrator'];
-const communityPages=['home','organization','personnel','leaderboard','shops','profile'];
-const roleList=()=>role.split(' + ');
-const hasRole=r=>roleList().includes(r)||roleList().includes('Administrator');
-const defaultPermissions={Member:[],Leadership:[perms[0],perms[1],perms[3],perms[4],perms[5],perms[7]],Trainer:[perms[2]],Recruiter:['Review applications'],Administrator:[...perms,'Review applications']};
-const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-const weekday=date=>weekdays[new Date(date+'T12:00:00Z').getUTCDay()];
-const presentStates=['Present','Late','Partial'];
-const attendanceStates=['Pending','Present','Late','Partial','Absent','Excused','LOA'];
-const initial=()=>({people:catalog.members.map((m,i)=>{let parts=m.unit.split(' / '),unit=parts.slice(0,2).join(' / '),squad=parts[2]||(unit.includes('Platoon')?'Platoon HQ':'');return {...m,unit,squad,shops:[...m.shops],shopAssignments:{},quals:[...m.training],awards:[...m.awards],ftx:[...m.ftx],exams:[...m.exams],status:m.status==='Leave'?'LOA':m.status,role:i===0?'Administrator':i===3?'Trainer':i<7?'Leadership':'Member'}}),events:catalog.operations.map(e=>({name:e.name,date:e.date,attendance:{}})),roles:structuredClone(defaultPermissions),applications:[],log:[],trainingLog:[],examLog:[],awardLog:[]});
-function seed(){let d=initial();d.events.forEach((e,j)=>d.people.forEach((p,i)=>{if(!requiredForDay(p,weekday(e.date)))return;e.attendance[p.id]=p.status==='LOA'?'LOA':p.status==='Reserve'?'Not required':(i+j)%7===0?'Excused':(i+j)%9===0?'Absent':'Present'}));return d}
-let db;try{db=JSON.parse(localStorage.getItem('sob-demo-v1'))||seed()}catch{db=seed()}
-function upgrade(){
- if(!db.accessV2){db.roles=structuredClone(defaultPermissions);db.accessV2=true}
- if(!db.applications)db.applications=[];
- if(!db.shopTeams)db.shopTeams={};for(let shop of shops)db.shopTeams[shop]??=[];
- for(let [i,p] of db.people.entries()){p.unit=normalizedUnit(p.unit);if(p.squad===undefined)p.squad=p.unit.includes(' / ')?(p.billet.includes('Platoon')?'Platoon HQ':squadNames[1+i%4]):'';if(!p.shopAssignments){let oldShop=p.shop;p.shops=[...new Set(oldShop!==undefined?(oldShop&&oldShop!=='None'?[oldShop]:[]):Array.isArray(p.shops)?p.shops:[])].filter(x=>shops.includes(x));p.shopAssignments={};if(oldShop&&p.shops.includes(oldShop)&&p.shopTeam)p.shopAssignments[oldShop]=p.shopTeam}p.shops=memberships(p).filter(x=>shops.includes(x));delete p.shop;delete p.shopTeam;if(p.billet==='Platoon Leader')p.billet='Platoon CO';if(p.billet==='Platoon Sergeant')p.billet='Platoon XO';if(p.billet==='Company Staff'){p.legacyUnit=p.unit;p.legacyBillet=p.billet;p.unit='Unassigned';p.squad='';p.billet='Unbilleted'}if(!p.unit.includes('Platoon'))p.squad='';delete p.operationDays;p.ftx??=[];p.quals??=[];p.exams??=[];p.awards??=[];if(!ranks.includes(p.rank)){p.legacyRank=p.rank;p.rank=p.rank==='Lieutenant'?'First Lieutenant':'Trooper'}if(p.unit==='ARC Detachment'||p.unit==='Support Detachment'){p.legacyUnit=p.unit;p.unit='Unassigned';p.squad='';p.billet='Unbilleted'}if(p.discordId===undefined)p.discordId=String(100000000000000000n+BigInt(i+1));if(p.role==='Examiner')p.role='Leadership'}
- for(let e of db.events){if(!e.rosterV2){const old=e.attendance||{},oldSignups=e.signups||{},oldUnits=e.units||{};e.attendance={};e.signups={};e.scheduled={};e.dayBillets={};e.units={};e.sources={};e.importedAt=null;e.state='Submitted';e.operationDay=weekday(e.date);for(let p of db.people){let scheduled=requiredForDay(p,e.operationDay),actual=old[p.id],signup=oldSignups[p.id]||(scheduled?(Number(String(p.id).split('-').at(-1))%7===0?'No response':'Signed up'):(presentStates.includes(actual)?'Signed up':'No response'));if(scheduled||['Signed up','Tentative'].includes(signup)||presentStates.includes(actual)){addRosterRow(e,p,scheduled,signup,scheduled?'Scheduled':'Demo sign-up');e.attendance[p.id]=attendanceStates.includes(actual)?actual:'Pending';e.units[p.id]=oldUnits[p.id]||p.unit}}e.rosterV2=true;if(Object.values(e.attendance).includes('Pending'))e.state='Draft'}
- if(!e.companyScheduleV8){e.operationDay=weekday(e.date);for(let id of Object.keys(e.attendance)){let p=db.people.find(x=>x.id===id);if(!p)continue;let original=e.originalUnits?.[id]||p.unit;let billet=e.dayBillets?.[id]||p.billet;let matched=requiredForDay(p,e.operationDay,original,billet);e.scheduled[id]=matched;if(!matched&&!presentStates.includes(e.attendance[id])&&!['Signed up','Tentative'].includes(e.signups[id])&&e.sources[id]!=='Manual walk-in'){for(let key of ['attendance','signups','scheduled','dayBillets','units','sources','originalUnits','originalSquads','actualSquads','submitted'])if(e[key])delete e[key][id]}}e.companyScheduleV8=true}
- if(!e.brigadeScheduleV081){
-  let pendingAdded=false;
-  for(let p of db.people){
-   let id=p.id,exists=Object.hasOwn(e.attendance,id),original=exists?(e.originalUnits?.[id]||p.unit):p.unit;
-   let billet=exists?(e.dayBillets[id]||p.billet):p.billet;
-   if(original!=='Brigade HQ'||!requiredForDay(p,e.operationDay,original,billet)||(!exists&&p.joined&&p.joined>e.date))continue;
-   if(exists){e.scheduled[id]=true;e.dayBillets[id]=billet}
-   else {addRosterRow(e,p,true,'No response','Scheduled billet');pendingAdded=true}
+const $ = s => document.querySelector(s),
+  esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+const names = [
+  'Atlas',
+  'Echo',
+  'Vex',
+  'Cipher',
+  'Warden',
+  'Rook',
+  'Nova',
+  'Flint',
+  'Sable',
+  'Bolt',
+  'Ghost',
+  'Havoc',
+  'Ash',
+  'Vector',
+  'Talon',
+  'Cinder',
+  'Dax',
+  'Spectre',
+  'Kite',
+  'Ranger',
+  'Sparks',
+  'Drift',
+  'Frost',
+  'Relay'
+];
+
+const catalog = window.SOB_DEMO;
+
+const companies = catalog.companies.map(c => c.name);
+
+const units = [
+  'Brigade HQ',
+  ...catalog.companies.flatMap(c => c.platoons.map(p => c.name + ' / ' + p + ' Platoon')),
+  ...companies.map(c => c + ' / Warden'),
+  'Unassigned',
+  ...companies.map(c => c + ' / Company HQ')
+];
+
+const squadNames = ['Platoon HQ', 'Squad 1', 'Squad 2', 'Squad 3', 'Squad 4'];
+
+const companyDays = Object.fromEntries(catalog.companies.map(c => [c.name, c.operationDay]));
+
+const legacyUnits = {
+  'Alpha Company / 1st Platoon': units[1],
+  'Alpha Company / 2nd Platoon': units[2],
+  'Bravo Company / 1st Platoon': units[3],
+  'Bravo Company / 2nd Platoon': units[4]
+};
+
+const normalizedUnit = u => legacyUnits[u] || u;
+
+const elementLabel = (unit, squad) => unit + (squad ? ' / ' + squad : '');
+
+const ranks = catalog.catalogs.ranks;
+
+const trainings = catalog.catalogs.training;
+
+const awardGroups = catalog.awardGroups, awardNames = catalog.catalogs.awards, tracks = catalog.specializationTracks;
+
+const shops = catalog.shops.map(([code, name]) => code + ' · ' + name);
+
+const perms = [
+  'Manage personnel & billets',
+  'Record attendance',
+  'Log training',
+  'Manage examinations',
+  'Issue awards',
+  'Manage S-Shop staffing',
+  'Manage roles',
+  'Manage operation scores',
+  'Review applications'
+];
+
+const roles = ['Member', 'Leadership', 'Trainer', 'Recruiter', 'Administrator'];
+
+const communityPages = ['home', 'organization', 'personnel', 'leaderboard', 'shops', 'profile'];
+
+const roleList = () => role.split(' + ');
+
+const hasRole = r => roleList().includes(r) || roleList().includes('Administrator');
+
+const defaultPermissions = {
+  Member: [],
+  Leadership: [perms[0], perms[1], perms[3], perms[4], perms[5], perms[7]],
+  Trainer: [perms[2]],
+  Recruiter: ['Review applications'],
+  Administrator: [...perms, 'Review applications']
+};
+
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+const weekday = date => weekdays[new Date(date + 'T12:00:00Z').getUTCDay()];
+
+const presentStates = ['Present', 'Late', 'Partial'];
+
+const attendanceStates = ['Pending', 'Present', 'Late', 'Partial', 'Absent', 'Excused', 'LOA'];
+
+const initial = () => ({
+  people: catalog.members.map((m, i) => {
+    let parts = m.unit.split(' / '), unit = parts.slice(0, 2).join(' / '), squad = parts[2] || (unit.includes('Platoon') ? 'Platoon HQ' : '');
+    return {
+      ...m,
+      unit,
+      squad,
+      shops: [...m.shops],
+      shopAssignments: {},
+      quals: [...m.training],
+      awards: [...m.awards],
+      ftx: [...m.ftx],
+      exams: [...m.exams],
+      status: m.status === 'Leave' ? 'LOA' : m.status,
+      role: i === 0 ? 'Administrator' : i === 3 ? 'Trainer' : i < 7 ? 'Leadership' : 'Member'
+    }
+  }),
+  events: catalog.operations.map(e => ({name: e.name, date: e.date, attendance: {}})),
+  roles: structuredClone(defaultPermissions),
+  applications: [],
+  log: [],
+  trainingLog: [],
+  examLog: [],
+  awardLog: []
+});
+
+// ---- Demo data and local storage ----
+
+function seed() {
+  let d = initial();
+  d.events.forEach((e, j) => d.people.forEach((p, i) => {
+    if (!requiredForDay(p, weekday(e.date))) return;
+    e.attendance[p.id] = p.status === 'LOA' ? 'LOA' : p.status === 'Reserve' ? 'Not required' : (i + j) % 7 === 0 ? 'Excused' : (i + j) % 9 === 0 ? 'Absent' : 'Present'
+  }));
+  return d
+}
+
+let db;
+
+try {
+  db = JSON.parse(localStorage.getItem('sob-demo-v1')) || seed()
+} catch {
+  db = seed()
+}
+
+function upgrade() {
+  if (!db.accessV2) {
+    db.roles = structuredClone(defaultPermissions);
+    db.accessV2 = true
   }
-  if(pendingAdded)e.state='Draft';
-  e.brigadeScheduleV081=true;
- }}
-
+  if (!db.applications) db.applications = [];
+  if (!db.shopTeams) db.shopTeams = {};
+  for (let shop of shops) db.shopTeams[shop] ??= [];
+  for (let [i, p] of db.people.entries()) {
+    p.unit = normalizedUnit(p.unit);
+    if (p.squad === undefined) p.squad = p.unit.includes(' / ') ? (p.billet.includes('Platoon') ? 'Platoon HQ' : squadNames[1 + i % 4]) : '';
+    if (!p.shopAssignments) {
+      let oldShop = p.shop;
+      p.shops = [
+        ...new Set(oldShop !== undefined ? (oldShop && oldShop !== 'None' ? [oldShop] : []) : Array.isArray(p.shops) ? p.shops : [])
+      ].filter(x => shops.includes(x));
+      p.shopAssignments = {};
+      if (oldShop && p.shops.includes(oldShop) && p.shopTeam) p.shopAssignments[oldShop] = p.shopTeam
+    }
+    p.shops = memberships(p).filter(x => shops.includes(x));
+    delete p.shop;
+    delete p.shopTeam;
+    if (p.billet === 'Platoon Leader') p.billet = 'Platoon CO';
+    if (p.billet === 'Platoon Sergeant') p.billet = 'Platoon XO';
+    if (p.billet === 'Company Staff') {
+      p.legacyUnit = p.unit;
+      p.legacyBillet = p.billet;
+      p.unit = 'Unassigned';
+      p.squad = '';
+      p.billet = 'Unbilleted'
+    }
+    if (!p.unit.includes('Platoon')) p.squad = '';
+    delete p.operationDays;
+    p.ftx ??= [];
+    p.quals ??= [];
+    p.exams ??= [];
+    p.awards ??= [];
+    if (!ranks.includes(p.rank)) {
+      p.legacyRank = p.rank;
+      p.rank = p.rank === 'Lieutenant' ? 'First Lieutenant' : 'Trooper'
+    }
+    if (p.unit === 'ARC Detachment' || p.unit === 'Support Detachment') {
+      p.legacyUnit = p.unit;
+      p.unit = 'Unassigned';
+      p.squad = '';
+      p.billet = 'Unbilleted'
+    }
+    if (p.discordId === undefined) p.discordId = String(100000000000000000n + BigInt(i + 1));
+    if (p.role === 'Examiner') p.role = 'Leadership'
+  }
+  for (let e of db.events) {
+    if (!e.rosterV2) {
+      const old = e.attendance || {}, oldSignups = e.signups || {}, oldUnits = e.units || {};
+      e.attendance = {};
+      e.signups = {};
+      e.scheduled = {};
+      e.dayBillets = {};
+      e.units = {};
+      e.sources = {};
+      e.importedAt = null;
+      e.state = 'Submitted';
+      e.operationDay = weekday(e.date);
+      for (let p of db.people) {
+        let scheduled = requiredForDay(p, e.operationDay),
+          actual = old[p.id],
+          signup = oldSignups[p.id] || (scheduled ?
+          (Number(String(p.id).split('-').at(-1)) % 7 === 0 ? 'No response' : 'Signed up') :
+          (presentStates.includes(actual) ? 'Signed up' : 'No response'));
+        if (scheduled || ['Signed up', 'Tentative'].includes(signup) || presentStates.includes(actual)) {
+          addRosterRow(e, p, scheduled, signup, scheduled ? 'Scheduled' : 'Demo sign-up');
+          e.attendance[p.id] = attendanceStates.includes(actual) ? actual : 'Pending';
+          e.units[p.id] = oldUnits[p.id] || p.unit
+        }
+      }
+      e.rosterV2 = true;
+      if (Object.values(e.attendance).includes('Pending')) e.state = 'Draft'
+    }
+    if (!e.companyScheduleV8) {
+      e.operationDay = weekday(e.date);
+      for (let id of Object.keys(e.attendance)) {
+        let p = db.people.find(x => x.id === id);
+        if (!p) continue;
+        let original = e.originalUnits?.[id] || p.unit;
+        let billet = e.dayBillets?.[id] || p.billet;
+        let matched = requiredForDay(p, e.operationDay, original, billet);
+        e.scheduled[id] = matched;
+        if (!matched && !presentStates.includes(e.attendance[id]) && !['Signed up', 'Tentative'].includes(e.signups[id]) && e.sources[id] !== 'Manual walk-in') {
+          for (let key of [
+            'attendance',
+            'signups',
+            'scheduled',
+            'dayBillets',
+            'units',
+            'sources',
+            'originalUnits',
+            'originalSquads',
+            'actualSquads',
+            'submitted'
+          ]) if (e[key]) delete e[key][id]
+        }
+      }
+      e.companyScheduleV8 = true
+    }
+    if (!e.brigadeScheduleV081) {
+      let pendingAdded = false;
+      for (let p of db.people) {
+        let id = p.id, exists = Object.hasOwn(e.attendance, id), original = exists ? (e.originalUnits?.[id] || p.unit) : p.unit;
+        let billet = exists ? (e.dayBillets[id] || p.billet) : p.billet;
+        if (original !== 'Brigade HQ' || !requiredForDay(p, e.operationDay, original, billet) || (!exists && p.joined && p.joined > e.date)) continue;
+        if (exists) {
+          e.scheduled[id] = true;
+          e.dayBillets[id] = billet
+        }
+        else {
+          addRosterRow(e, p, true, 'No response', 'Scheduled billet');
+          pendingAdded = true
+        }
+      }
+      if (pendingAdded) e.state = 'Draft';
+      e.brigadeScheduleV081 = true;
+    }
+  }
 
 }
-function initializeRecordMetadata(){
-for(let e of db.events){e.originalSquads??={};e.actualSquads??={};e.submitted??=Object.fromEntries(e.state==='Submitted'?Object.keys(e.attendance).filter(id=>e.attendance[id]!=='Pending').map(id=>[id,{by:'Previous demo submission',date:e.date}]):[]);for(let id of Object.keys(e.attendance)){let p=db.people.find(x=>x.id===id);e.units[id]=normalizedUnit(e.units[id]);e.originalUnits??={};e.originalUnits[id]=normalizedUnit(e.originalUnits[id]||p?.unit||'');e.originalSquads[id]??=p?.squad||'';e.actualSquads[id]??=e.units[id]===p?.unit?p.squad:''}}
-for(let r of db.operationScores||[])r.unit=normalizedUnit(r.unit);
+
+function initializeRecordMetadata() {
+  for (let e of db.events) {
+    e.originalSquads ??= {};
+    e.actualSquads ??= {};
+    e.submitted ??= Object.fromEntries(e.state === 'Submitted' ?
+      Object.keys(e.attendance).filter(id => e.attendance[id] !== 'Pending').map(id => [id, {by: 'Previous demo submission', date: e.date}]) :
+      []);
+    for (let id of Object.keys(e.attendance)) {
+      let p = db.people.find(x => x.id === id);
+      e.units[id] = normalizedUnit(e.units[id]);
+      e.originalUnits ??= {};
+      e.originalUnits[id] = normalizedUnit(e.originalUnits[id] || p?.unit || '');
+      e.originalSquads[id] ??= p?.squad || '';
+      e.actualSquads[id] ??= e.units[id] === p?.unit ? p.squad : ''
+    }
+  }
+  for (let r of db.operationScores || []) r.unit = normalizedUnit(r.unit);
 }
-upgrade();initializeRecordMetadata();
-let role=sessionStorage.getItem('sob-demo-role')||'Member', logged=sessionStorage.getItem('sob-demo-login')!=='out',page='home',selected=db.people[0]?.id, profileTab='Overview', filter='',unitFilter='All units',eventIndex=0, adminRole='Trainer', scoreMode='Individual',scoreEvent='all';
-if(role==='Examiner')role='Leadership';
-let attendanceFilter='all',scopeUnit=normalizedUnit(sessionStorage.getItem('sob-scope')||units[0]),attendanceScope='mine';
-const scopes=[units[0],...new Set(units.filter(u=>u.includes(' / ')).map(u=>u.split(' / ')[0])),...units.slice(1),...units.filter(u=>u.includes(' Platoon')).flatMap(u=>squadNames.slice(1).map(s=>elementLabel(u,s)))];
-if(!scopes.includes(scopeUnit))scopeUnit=units[0];
-const nav=[['COMMUNITY',[['home','⌂','Home'],['organization','▦','ORBAT'],['personnel','◎','Personnel'],['leaderboard','▥','Leaderboard'],['shops','▥','S-Shops']]],['LEADERSHIP',[['dashboard','▥','Dashboard'],['attendance','◷','Attendance'],['exams','▣','FTX / Exams'],['awards','✦','Awards']]],['DEPARTMENTS',[['training','◇','Training'],['recruitment','⊕','Recruitment']]],['SYSTEM',[['admin','⚙','Administration']]]];
-function access(p){return communityPages.includes(p)||(p==='apply'&&role==='Applicant')||(['dashboard','attendance','exams','awards','billets'].includes(p)&&hasRole('Leadership'))||(p==='training'&&hasRole('Trainer'))||(p==='recruitment'&&hasRole('Recruiter'))||(p==='admin'&&hasRole('Administrator'))}
-function elementWithin(unit,squad,scope=scopeUnit){let full=elementLabel(unit,squad);return scope===units[0]||unit===scope||full===scope||full.startsWith(scope+' / ')}
-function within(p){return hasRole('Administrator')||elementWithin(p.unit,p.squad)}
-function attendanceWithin(e,id){return hasRole('Administrator')||elementWithin(e.originalUnits[id],e.originalSquads[id])||elementWithin(e.units[id],e.actualSquads[id])}
-function teamAllowed(){return hasRole('Administrator')||can(perms[5])}
-function personCan(p,permission){return can(permission)&&(permission===perms[2]||within(p))}
-function changeRoles(r){role=r;sessionStorage.setItem('sob-demo-role',role);go(role==='Applicant'?'apply':'home')}
-const labels={...Object.fromEntries(nav.flatMap(g=>g[1].map(([id,,n])=>[id,n]))),profile:'My dossier',billets:'Billeting',apply:'Application'};
-function can(p){return hasRole('Administrator')||roleList().some(r=>db.roles[r]?.includes(p))}
-function save(message){if(message)db.log.unshift({text:message+' · '+role,date:new Date().toLocaleString()});localStorage.setItem('sob-demo-v1',JSON.stringify(db));render();if(message)toast(message)}
-function toast(t){$('#toast').textContent=t;$('#toast').style.display='block';clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('#toast').style.display='none',3500)}
-function go(p){if(role==='Applicant')p='apply';else if(!access(p)||!views[p])p='home';page=p;filter='';unitFilter='All units';if(p==='profile'){selected=db.people[0].id;profileTab='Overview'}location.hash=p;render();window.scrollTo(0,0)}
-function route(){let h=location.hash.slice(1);if(role==='Applicant')h='apply';else if(!views[h]||!access(h))h='home';if(page!==h){page=h;render()}if(location.hash.slice(1)!==h)location.hash=h}
-window.addEventListener('hashchange',route);
-function status(t){let c=['Active','Present','Passed','Qualified','Eligible','Filled','Signed up','Matched','Walk-in','Submitted','Accepted'].includes(t)?'good':['LOA','Excused','Pending','Partial','Reserve','Late','Vacant','Tentative','Needs review','No billet','Draft','Review'].includes(t)?'warn':['Absent','Failed','Ineligible','Declined','Denied'].includes(t)?'bad':'';return '<span class="status '+c+'">'+esc(t)+'</span>'}
-const btn=(label,act,cls='',enabled=true)=>'<button type="button" class="btn '+cls+'" data-act="'+esc(act)+'" '+(enabled?'':'disabled')+'>'+esc(label)+'</button>';
-const option=(items,v)=>items.map(x=>'<option '+(x===v?'selected':'')+'>'+esc(x)+'</option>').join('');
-const panel=(title,body,extra='')=>'<section class="panel"><div class="panelheader"><h2>'+esc(title)+'</h2>'+extra+'</div>'+body+'</section>';
-const head=(title,desc,action='')=>'<div class="pagehead"><div><div class="eyebrow">Special Operations Brigade</div><h1>'+esc(title)+'</h1><p>'+esc(desc)+'</p></div><div class="row">'+action+'</div></div>';
-const table=(heads,rows)=>'<div class="tablewrap"><table><thead><tr>'+heads.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(!rows.length?'<div class="empty">No matching records.</div>':'')+'</div>';
-const link=p=>'<button class="linkbtn" data-act="dossier:'+p.id+'">'+esc(p.name)+' <span class="muted small">'+esc(p.id)+'</span></button>';
-const kpi=(l,v,f)=>'<div class="kpi"><div class="label">'+esc(l)+'</div><div class="value">'+esc(v)+'</div><div class="foot">'+esc(f)+'</div></div>';
-function addRosterRow(e,p,scheduled=false,signup='No response',source='Manual'){let id=p.id;e.originalUnits??={};e.originalUnits[id]??=p.unit;e.originalSquads??={};e.actualSquads??={};e.originalSquads[id]??=p.squad||'';e.actualSquads[id]??=p.squad||'';e.attendance[id]??='Pending';e.signups[id]=signup;e.scheduled[id]??=scheduled;e.dayBillets[id]??=scheduled?p.billet:'';e.units[id]??=p.unit;e.sources[id]=e.scheduled[id]&&source==='Raid-Helper import'?'Scheduled + imported RSVP':source}
-function eventDetails(e){return e}
-function makeEvent(f){let e={name:eventLabel(f),date:f.date,scoreId:'op-'+crypto.randomUUID(),operationDay:weekday(f.date),attendance:{},signups:{},scheduled:{},dayBillets:{},units:{},sources:{},state:'Draft',rosterV2:true,companyScheduleV8:true,brigadeScheduleV081:true};for(let p of db.people)if(requiredForDay(p,e.operationDay))addRosterRow(e,p,true,'No response','Scheduled billet');return e}
-function attendanceCounts(events,personId){let scheduled=0,attended=0,extra=0,pending=0,excused=0;for(let e of events){if(personId&&!Object.hasOwn(e.attendance,personId))continue;for(let id of personId?[personId]:Object.keys(e.attendance)){let st=e.attendance[id];if(e.scheduled[id]){if(st==='Pending'){pending++;continue}if(['Excused','LOA'].includes(st)){excused++;continue}scheduled++;if(presentStates.includes(st))attended++}else if(presentStates.includes(st))extra++}}return {scheduled,attended,extra,pending,excused,rate:scheduled?Math.round(attended/scheduled*100):null}}
-function syncRoster(e,rows){let seen=new Set();for(let row of rows){let p=db.people.find(p=>p.discordId===String(row.discordId));if(!p)throw Error('Unmatched Discord ID: '+row.discordId);if(seen.has(p.id))throw Error('Repeated Discord ID: '+row.discordId);seen.add(p.id);if(!['Signed up','Tentative','Declined','No response'].includes(row.signup))throw Error('Invalid RSVP for '+p.name)}for(let row of rows){let p=db.people.find(p=>p.discordId===String(row.discordId));if(e.scheduled[p.id]||['Signed up','Tentative'].includes(row.signup)||Object.hasOwn(e.attendance,p.id)){let wasPresent=Object.hasOwn(e.attendance,p.id);addRosterRow(e,p,false,row.signup,'Raid-Helper import');if(!wasPresent&&!e.scheduled[p.id]){e.units[p.id]=actualDefault(e,p);e.actualSquads[p.id]=e.units[p.id]===p.unit?p.squad:''}}}e.importedAt=new Date().toLocaleString();e.state=Object.keys(e.attendance).every(id=>e.submitted?.[id])?'Submitted':'Draft'}
 
-function matchState(signup,billet){if(billet.trim())return signup==='Signed up'?'Matched':'Walk-in';if(signup==='Signed up')return 'No billet';return 'Needs review'}
-function stats(e){let a=attendanceCounts([e]);return {present:a.attended,required:a.scheduled,rate:a.rate??0}}
-function eligible(p){return p.status==='Active'&&tracks.some(t=>p.ftx.includes(t.ftx)&&!p.exams.includes(t.exam))}
-function home(){let ev=db.events[0];return '<section class="homehero"><div class="hero-copy"><div class="eyebrow">Special Operations Brigade</div><h1>Republic Command</h1><p>Your service record, unit resources, and operational information in one place.</p><div class="row">'+btn('Open my dossier','go:profile','primary')+(access('dashboard')?btn('Command dashboard','go:dashboard'):'')+'</div></div></section><div class="home-section"><h2>Personnel resources</h2><div class="grid homecards">'+[['organization','Order of battle','Explore the brigade, companies and detachments.','command'],['personnel','Personnel','Browse member records and qualifications.','person'],['leaderboard','Operation leaderboard','Review individual and unit operation scores.','command'],['shops','S-Shop directory','Find staff and administrative responsibilities.','training'],['attendance','Operations & attendance','Verify operation rosters and attendance.','command'],['training','Training records','Manage qualifications and completions.','training'],['exams','FTX / Exams','Manage field training and exam results.','training'],['awards','Awards & decorations','Manage individual service awards.','person'],['recruitment','Recruitment','Review applications and onboarding.','person']].filter(([id])=>access(id)).map(([id,title,desc,theme])=>'<button class="homecard" data-act="go:'+id+'"><div class="homeart '+theme+' art-'+id+'" aria-hidden="true"></div><div class="homecardcopy"><h3>'+esc(title)+'</h3><p>'+esc(desc)+'</p><span class="card-action">Open '+esc(title.toLowerCase())+'</span></div></button>').join('')+'</div></div><section class="panel home-event"><div class="panelheader"><h2>Latest operation</h2>'+status(ev.state)+'</div><div class="row between"><div><h3>'+esc(ev.name)+'</h3><p class="muted">'+esc(ev.date)+'</p></div>'+(access('attendance')?btn('View operation roster','go:attendance'):'')+'</div></section>'}
-function dashboard(){let active=db.people.filter(p=>p.status==='Active').length, rate=stats(db.events[0]).rate, elig=db.people.filter(eligible).length;let chart=[72,81,76,86,80,...db.events.slice(0,3).reverse().map(e=>stats(e).rate)];return head('Command overview','Brigade personnel readiness and operational activity.',btn('View roster','go:personnel','primary'))+'<div class="grid kpis">'+kpi('Total personnel',db.people.length,'All rostered personnel')+kpi('Active duty',active,(db.people.length-active)+' non-active')+kpi('Latest attendance',rate+'%',db.events[0].name)+kpi('Exam eligible',elig,'Specialization exams')+'</div><div class="grid dashgrid">'+panel('Operation attendance','<div class="chart"><div class="axis"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div><div class="plot">'+chart.map((v,i)=>'<div class="chartcol"><b>'+v+'%</b><span style="height:'+v*.79+'%"></span><small>W'+(i+1)+'</small></div>').join('')+'</div></div><p class="small muted">Five illustrative weeks and three recorded demo events.</p>','<small>8 weeks</small>')+panel('Unit headcount',units.map(u=>{let n=db.people.filter(p=>p.unit===u).length;return '<div class="barline"><div class="row between"><span>'+esc(u.replace(' / ',' · '))+'</span><strong>'+n+'</strong></div><div class="track"><div class="fill" style="width:'+Math.min(n/Math.max(db.people.length,1)*100*2,100)+'%"></div></div></div>'}).join(''),'<small>Assigned strength</small>')+'</div><div class="grid dashgrid2">'+panel('Recent activity',db.log.slice(0,5).map(l=>'<div class="logrow">'+esc(l.text)+'<small>'+esc(l.date)+'</small></div>').join(''))+panel('Readiness queue','<div class="logrow">'+elig+' personnel eligible for exams <small>Examination management</small></div><div class="logrow">'+db.people.filter(p=>p.status==='LOA').length+' personnel on leave <small>Personnel roster</small></div><div class="logrow">'+db.people.filter(p=>p.billet==='Unassigned').length+' unassigned personnel <small>Billeting</small></div><div class="actions">'+btn('Review exams','go:exams')+'</div>')+'</div>'}
-function roster(){let list=db.people.filter(p=>(unitFilter==='All units'||p.unit===unitFilter)&&[p.name,p.id,p.rank,p.billet].join(' ').toLowerCase().includes(filter.toLowerCase()));return head('Personnel directory','Search and manage service records.',btn('Add personnel','add-person','primary',can(perms[0])))+panel('Personnel records','<div class="toolbar"><input class="search" id="search" placeholder="Search name, ID, rank or billet" value="'+esc(filter)+'"><select id="unit-filter">'+option(['All units',...units],unitFilter)+'</select><span class="small muted">'+list.length+' personnel</span></div>'+table(['Personnel','Rank','Assignment','Billet','Operation day','Status',''],list.map(p=>[link(p),esc(p.rank),esc(elementLabel(p.unit,p.squad)),esc(p.billet),esc(scheduledDay(p.unit)||'Not scheduled'),status(p.status),btn('Edit','edit:'+p.id,'',personCan(p,perms[0]))])))}
-function dossier(){let p=db.people.find(x=>x.id===selected)||db.people[0];let at=db.events.map(e=>[esc(e.name),esc(e.date),status(e.attendance[p.id]||'Not recorded')]);let data=profileTab==='Overview'?table(['Field','Record'],[['Personnel ID',esc(p.id)],['Date joined',esc(p.joined)],['Primary unit',esc(elementLabel(p.unit,p.squad))],['Billet',esc(p.billet)],...(p.legacyBillet?[['Previous billet',esc(p.legacyUnit+' · '+p.legacyBillet)]]:[]),['S-Shops',esc(memberships(p).join(', ')||'None')],['Demo access role',esc(p.role)]]):profileTab==='Training'?table(['Qualification','Status'],trainings.map(t=>[esc(t),status(p.quals.includes(t)?'Qualified':'Not qualified')])):profileTab==='FTX / Exams'?ftxExamRows(p)+'<h3>Recorded results</h3>'+examHistory(db.examLog.filter(l=>l.personId===p.id||l.person?.startsWith(p.id+' · ')),personCan(p,perms[3])):profileTab==='Awards'?dossierAwardRows(p):profileTab==='Operations'?(ensureScoreData(),table(['Operation','Enemy eliminations','Vehicle kills','Medical revives','Points'],db.operationScores.filter(r=>r.personId===p.id).map(r=>[esc(db.events.find(e=>e.scoreId===r.eventId)?.name||'Archived operation'),String(r.kills||0),String(r.vehicleKills||0),String(r.revives||0),String(scoreValue(r))]))):attendanceReport(p);return head('Personnel dossier','Individual service record.',btn('Back to directory','go:personnel')+btn('Edit record','edit:'+p.id,'primary',personCan(p,perms[0])))+panel('Service record','<div class="profilehead"><div class="avatar">'+esc(p.name.slice(0,2).toUpperCase())+'</div><div><h1>'+esc(p.name)+'</h1><p class="muted">'+esc(p.id)+' · '+esc(p.rank)+' · '+esc(p.unit)+'</p></div>'+status(p.status)+'</div><div class="grid kpis">'+kpi('Qualifications',p.quals.length,'Training records')+kpi('Awards',p.awards.filter(a=>awardNames.includes(a)).length+serviceStars(p).length,'Including Service Stars')+kpi('Exams passed',p.exams.length,'Completed examinations')+kpi('Events present',db.events.filter(e=>['Present','Late','Partial'].includes(e.attendance[p.id])).length,'Recorded demo events')+'</div><div class="tabstrip">'+['Overview','Attendance','Training','FTX / Exams','Awards','Operations'].map(t=>btn(t,'tab:'+t,profileTab===t?'active':'')).join('')+'</div>'+data)}
-function org(){const group=(unit,squad,title)=>{let list=db.people.filter(p=>p.unit===unit&&(squad===null||p.squad===squad)),element=catalog.elements.find(e=>e.name===slotElement(unit,squad||'')),capacity=element?.capacity;return '<details class="org-unit" '+(squad===null?'open':'')+'><summary><span><strong>'+esc(title)+'</strong><small>'+esc(squad?'Element':'Headquarters / detachment')+'</small></span><span class="orgcount">'+list.length+(capacity?' / '+capacity:'')+' assigned</span></summary><div class="orgpeople">'+list.map(p=>'<div class="orgperson"><div><strong>'+link(p)+'</strong><small>'+esc(p.rank)+' · '+esc(p.billet)+'</small></div>'+status(p.status)+'</div>').join('')+(!list.length?'<p class="muted small">No assigned personnel</p>':'')+'</div></details>'};const company=c=>{let children=units.filter(u=>u.startsWith(c+' / ')&&u.includes('Platoon')),count=db.people.filter(p=>p.unit.startsWith(c+' / ')).length;return '<section class="org-company"><div class="org-companyhead"><div><h2>'+esc(c)+'</h2><span class="muted small">Company HQ · 2 platoons · Warden</span></div><strong class="orgcount">'+count+' personnel</strong></div>'+group(c+' / Company HQ',null,'Company headquarters')+children.map(u=>'<div class="org-platoon"><h3>'+esc(platoonOf(u))+'</h3>'+squadNames.map(s=>group(u,s,s)).join('')+'</div>').join('')+'<div class="org-platoon">'+group(c+' / Warden',null,'Warden')+'</div></section>'};return head('Order of battle','Brigade structure, organized by company, platoon and squad.')+'<div class="org-root"><div class="mark">SOB</div><div><h2>Special Operations Brigade</h2><p class="muted">Brigade command</p></div><div class="org-rootcount"><strong>'+db.people.filter(p=>p.unit!=='Unassigned').length+'</strong><small>Assigned personnel</small></div></div><div class="org-connector"></div><div class="org-hq">'+group('Brigade HQ',null,'Brigade headquarters')+'</div><div class="org-connector"></div><div class="org-label">Line companies</div><div class="grid org-grid">'+companies.map(company).join('')+'</div><div class="org-label" style="margin-top:24px">Unassigned</div>'+group('Unassigned',null,'Unassigned personnel')}
-function billets(){return head('Billeting','Manage primary appointments and unassigned personnel.',btn('Personnel directory','go:personnel'))+panel('Current assignments',table(['Billet','Unit','Personnel','Status',''],db.people.map(p=>[esc(p.billet),esc(p.unit),link(p),status(p.billet==='Unassigned'?'Vacant':'Filled'),btn('Reassign','edit:'+p.id,'',can(perms[0]))])))}
-function attendance(){let e=db.events[eventIndex]||db.events[0],ids=Object.keys(e.attendance),allowed=can(perms[1]),global=attendanceScope==='all'||hasRole('Administrator')||scopeUnit===units[0],visible=ids.filter(id=>global||attendanceWithin(e,id)),list=visible.filter(id=>attendanceFilter==='all'||(attendanceFilter==='scheduled'&&e.scheduled[id])||(attendanceFilter==='additional'&&!e.scheduled[id])||(attendanceFilter==='pending'&&e.attendance[id]==='Pending')),subset={...e,attendance:Object.fromEntries(visible.map(id=>[id,e.attendance[id]]))},a=attendanceCounts([subset]),rowCount=visible.filter(id=>e.scheduled[id]).length;
-return head('Operation attendance','Select a date to review its scheduled company and additional participants.',btn('Create operation','new-event','primary',allowed))+'<div class="notice"><strong>Raid-Helper · Not connected</strong> &nbsp; Automatic sign-up synchronization requires the backend integration. Demo refresh uses fictional responses; presence is never inferred from an RSVP.</div><div class="toolbar attendance-scope"><label>View <select id="attendance-scope"><option value="mine" '+(attendanceScope==='mine'?'selected':'')+'>My element · '+esc(hasRole('Administrator')?'Brigade HQ':scopeUnit)+'</option><option value="all" '+(attendanceScope==='all'?'selected':'')+'>Entire operation</option></select></label><span class="muted">Showing '+visible.length+' of '+ids.length+' personnel · '+visible.filter(id=>e.submitted?.[id]).length+' submitted. Leadership may verify anyone in the operation.</span></div><div class="grid kpis">'+kpi('Scheduled personnel',rowCount,(dayCompany(e.operationDay)?dayCompany(e.operationDay)+' + Brigade HQ':'Brigade HQ')+' · '+e.operationDay)+kpi('Additional participants',visible.length-rowCount,'Imported sign-ups and walk-ins')+kpi('Confirmed present',visible.filter(id=>presentStates.includes(e.attendance[id])).length,'Selected element')+kpi('Awaiting verification',visible.filter(id=>e.attendance[id]==='Pending').length,'Selected element')+'</div>'+panel('Operation roster','<div class="toolbar"><select id="event-select" aria-label="Select operation">'+db.events.map((x,i)=>'<option value="'+i+'" '+(i===eventIndex?'selected':'')+'>'+esc(eventLabel(x))+'</option>').join('')+'</select>'+status(e.state)+btn('Simulate sync','demo-sync','',allowed)+(hasRole('Administrator')?btn('Manual JSON import','import-signups'):'')+btn('Add personnel','add-attendance','',allowed)+btn('Save draft','save-draft','',allowed)+btn('Submit '+(global?'operation':'element'),'submit-attendance','primary',allowed)+'</div><div class="toolbar"><select id="attendance-filter" aria-label="Roster filter">'+[['all','All personnel'],['scheduled','Scheduled billets'],['additional','Additional personnel'],['pending','Awaiting verification']].map(([k,v])=>'<option value="'+k+'" '+(attendanceFilter===k?'selected':'')+'>'+v+'</option>').join('')+'</select><span class="muted">Scheduled attendance: '+(a.rate===null?'—':a.rate+'%')+' · '+a.attended+' / '+a.scheduled+' verified required · '+a.excused+' excused/LOA</span><span class="muted small">'+esc(e.importedAt?'Last demo sync '+e.importedAt:'No live sync')+'</span></div>'+table(['Personnel','Permanent element at operation','Scheduled billet','Discord RSVP','Actual platoon / squad','Attendance'],list.map(id=>{let p=db.people.find(x=>x.id===id);if(!p)return [esc(id),'—','—','—','—','—'];return [link(p),esc(elementLabel(e.originalUnits[id]||p.unit,e.originalSquads[id])),e.scheduled[id]?esc(e.dayBillets[id]||'Assigned')+'<br>'+status('Scheduled'):status('Additional'),status(e.signups[id])+'<br><span class="small muted">'+esc(e.sources[id])+'</span>','<div class="att-element"><select aria-label="Actual platoon for '+esc(p.name)+'" data-element="'+id+'">'+option([...new Set([...eventUnits(e),...(e.units[id]&&!eventUnits(e).includes(e.units[id])?[e.units[id]]:[])])],e.units[id])+'</select><select aria-label="Actual squad for '+esc(p.name)+'" data-squad="'+id+'">'+option(['',...validSquads(platoonOf(e.units[id])).filter(Boolean)],e.actualSquads[id]||'')+'</select></div>', '<div class="attendance-state '+(e.attendance[id]==='Pending'?'needs-verification':'')+'">'+(e.attendance[id]==='Pending'?'<span class="pending-icon" title="Attendance pending" aria-label="Needs verification">!</span>':'')+'<select aria-label="Attendance for '+esc(p.name)+'" data-att="'+id+'">'+option(attendanceStates,e.attendance[id])+'</select></div><small class="muted">'+(e.submitted?.[id]?'Submitted':'Not submitted')+'</small>']})))}
-function demoSync(){if(!can(perms[1]))return;let e=currentEvent(),rows=db.people.filter(p=>p.discordId&&(e.scheduled[p.id]||db.people.indexOf(p)%5===0)).map((p,i)=>({discordId:p.discordId,signup:['Signed up','Signed up','Tentative','Declined','No response'][i%5]}));syncRoster(e,rows);save('Simulated Raid-Helper refresh for '+eventLabel(e))}
+upgrade();
 
-function currentEvent(){return db.events[eventIndex]||db.events[0]}
-function attendanceReport(p){let a=attendanceCounts(db.events.filter(e=>e.state==='Submitted'),p.id);return '<div class="grid kpis">'+kpi('Scheduled operations',a.scheduled,'Excludes pending, excused & LOA')+kpi('Scheduled attended',a.attended,a.rate===null?'No required records':a.rate+'% attendance')+kpi('Additional attended',a.extra,'Voluntary operations')+kpi('Total attended',a.attended+a.extra,'Submitted records only')+'</div>'+table(['Operation','Date','Roster type','RSVP','Attendance'],db.events.filter(e=>Object.hasOwn(e.attendance,p.id)).map(e=>[esc(weekday(e.date)),esc(e.date),e.scheduled[p.id]?'Scheduled':'Additional',status(e.signups[p.id]),status(e.attendance[p.id])+(e.state==='Draft'?' <small>(Draft)</small>':'')]))}
-function importModal(){let e=currentEvent();let example=db.people.filter(p=>!e.scheduled[p.id]).slice(0,3).map(p=>({discordId:p.discordId,signup:'Signed up'}));modal('Import Raid-Helper sign-ups','<p class="muted">Paste a normalized JSON array of Discord IDs as strings and RSVP values. This does not connect to Discord. Demo examples use fictional IDs.</p><label class="field">Sign-ups JSON<textarea name="json" rows="9" required>'+esc(JSON.stringify(example,null,2))+'</textarea></label><p class="small muted">Allowed values: Signed up, Tentative, Declined, No response. Unknown IDs are rejected for review.</p>',f=>{try{let rows=JSON.parse(f.json);if(!Array.isArray(rows)||rows.some(r=>typeof r.discordId!=='string'))throw Error('Use an array with string discordId values.');syncRoster(e,rows);save('Imported '+rows.length+' sign-ups for '+eventLabel(e))}catch(err){toast(err.message);return false}},'Import roster')}
-function addAttendanceModal(){let e=currentEvent(),people=db.people.filter(p=>!Object.hasOwn(e.attendance,p.id));if(!people.length){toast('All personnel are already on the roster.');return}modal('Add walk-in personnel',sel('Personnel','person',people.map(p=>p.id+' · '+p.name))+sel('Actual platoon / HQ','element',eventUnits(e),eventUnits(e).includes(scopeUnit.split(' / ').slice(0,2).join(' / '))?scopeUnit.split(' / ').slice(0,2).join(' / '):eventUnits(e).find(u=>u.endsWith('Company HQ')))+sel('Actual squad','squad',['',...squadNames],scopeUnit.split(' / ')[2]||''),f=>{let p=personFrom(f);addRosterRow(e,p,false,'No response','Manual walk-in');e.units[p.id]=f.element;e.actualSquads[p.id]=f.squad;e.state='Draft';save('Added '+p.id+' to '+e.name)},'Add to roster')}
+initializeRecordMetadata();
 
-function peopleFilter(){return db.people.filter(p=>(unitFilter==='All units'||p.unit===unitFilter)&&[p.name,p.id,p.rank,p.unit].join(' ').toLowerCase().includes(filter.toLowerCase()))}
-function recordToolbar(list){return '<div class="toolbar"><input class="search" id="search" placeholder="Search personnel" aria-label="Search personnel" value="'+esc(filter)+'"><select id="unit-filter" aria-label="Filter by unit">'+option(['All units',...units],unitFilter)+'</select><span class="small muted">'+list.length+' personnel</span></div>'}
-function wideRecordTable(headers,rows){return '<div class="wide-records"><table class="record-table"><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((cell,i)=>'<td data-label="'+esc(headers[i]||'Actions')+'">'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(!rows.length?'<div class="empty">No matching records.</div>':'')+'</div>'}
-function training(){let list=peopleFilter();return head('Training records','Personnel-first qualification roster.',btn('Log completion','log-training','primary',can(perms[2])))+panel('Personnel qualifications',recordToolbar(list)+wideRecordTable(['Personnel','Rank',...catalog.trainingGroups.map(g=>g.name),''],list.map(p=>[link(p),esc(p.rank),...catalog.trainingGroups.map(g=>tagList(g.values.filter(t=>p.quals.includes(t)))),btn('Edit training','edit-training:'+p.id,'',can(perms[2]))])))+'<div style="margin-top:18px">'+panel('Training submission history',wideRecordTable(['Personnel','Training','Result','Date'],db.trainingLog.map(l=>[esc(l.person),esc(l.type),status(l.result),esc(l.date)])))+'</div>'}
-function ftxExamRows(p){return table(['Specialization','FTX','Exam'],tracks.map(t=>[esc(t.name),status(p.ftx.includes(t.ftx)?'Passed':'Not recorded'),status(p.exams.includes(t.exam)?'Passed':'Not recorded')]))}
-function examHistory(list,showNotes=true){return table(['Personnel','Category','Event / Exam','Result','Date','Notes'],list.map(l=>[esc(l.person),esc(l.category||'Exam'),esc(l.type),status(l.result),esc(l.date),showNotes&&l.notes?'<details class="exam-notes"><summary>View notes</summary><p>'+esc(l.notes)+'</p></details>':'—']))}
-let historySearch='';
-function exams(){let list=peopleFilter();return head('FTX / Exams','Review personnel completions and record outcomes with notes.',btn('Record result','log-exam','primary',can(perms[3])))+panel('Personnel records',recordToolbar(list)+table(['Personnel','Rank','Element','Passed FTXs','Passed Exams'],list.map(p=>[link(p),esc(p.rank),esc(elementLabel(p.unit,p.squad)),tagList(p.ftx),tagList(p.exams)])))+'<div style="margin-top:18px">'+panel('FTX / Exam history','<div class="toolbar"><input type="search" id="exam-history-search" class="search" placeholder="Search names, IDs, results, or notes" aria-label="Search FTX and exam history" value="'+esc(historySearch)+'"></div><div id="exam-history-results">'+filteredExamHistory()+'</div>')+'</div>'}
-function filteredExamHistory(){let q=historySearch.trim().toLowerCase();return examHistory(db.examLog.filter(l=>!q||[l.person,l.type,l.result,l.date,l.notes].join(' ').toLowerCase().includes(q)))}
-let selectedExamPeople=new Set();
-function renderExamPeople(){let el=$('#exam-person-list');if(!el)return;let q=($('#exam-person-search')?.value||'').toLowerCase().trim(),people=db.people.filter(p=>within(p)&&[p.name,p.id,p.rank,elementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(q));el.innerHTML=people.map(p=>'<label class="checkrow person-choice"><input type="checkbox" data-exam-person="'+esc(p.id)+'" '+(selectedExamPeople.has(p.id)?'checked':'')+'><span><strong>'+esc(p.name)+' · '+esc(p.id)+'</strong><small>'+esc(p.rank+' · '+elementLabel(p.unit,p.squad))+'</small></span></label>').join('')||'<p class="muted">No matching personnel.</p>';$('#exam-selection-count').textContent=selectedExamPeople.size+' selected';}
-function examModal(){if(!can(perms[3]))return;selectedExamPeople=new Set();modal('Record FTX / exam result','<label class="field">Personnel<input id="exam-person-search" placeholder="Search names, IDs, ranks or elements" autocomplete="off"></label><div class="row between"><strong id="exam-selection-count">0 selected</strong><div class="row">'+btn('Select visible','exam-select-visible')+btn('Clear','exam-clear')+'</div></div><div class="person-picker" id="exam-person-list"></div>'+sel('Event / exam','type',tracks.flatMap(t=>[t.ftx,t.exam]))+sel('Result','result',['Passed','Failed','Incomplete'])+fld('Date','date',new Date().toISOString().slice(0,10),'date')+'<label class="field">Notes<textarea name="notes" rows="4" placeholder="Performance, feedback, retest requirements…"></textarea></label>',f=>{let people=db.people.filter(p=>selectedExamPeople.has(p.id)&&within(p));if(!people.length){toast('Select at least one member.');return false}let track=tracks.find(t=>t.ftx===f.type||t.exam===f.type);if(!track)return false;let category=f.type===track.ftx?'FTX':'Exam';let ineligible=category==='Exam'&&f.result==='Passed'?people.filter(p=>!p.ftx.includes(track.ftx)&&!p.exams.includes(track.exam)):[];if(ineligible.length){toast('Matching FTX required for: '+ineligible.map(p=>p.name).join(', '));return false}for(let p of people){let values=category==='FTX'?p.ftx:p.exams;if(f.result==='Passed'&&!values.includes(f.type))values.push(f.type);db.examLog.unshift({...f,category,personId:p.id,person:p.id+' · '+p.name,recordedBy:role,date:f.date})}save(f.type+' '+f.result+' recorded for '+people.length+' personnel')},'Record results');renderExamPeople()}
+let role = sessionStorage.getItem('sob-demo-role') || 'Member',
+  logged = sessionStorage.getItem('sob-demo-login') !== 'out',
+  page = 'home',
+  selected = db.people[0]?.id,
+  profileTab = 'Overview',
+  filter = '',
+  unitFilter = 'All units',
+  eventIndex = 0,
+  adminRole = 'Trainer',
+  scoreMode = 'Individual',
+  scoreEvent = 'all';
 
-function tagList(values){return values.length?'<div class="recordchips">'+values.map(a=>'<span class="qualchip earned">'+esc(a)+'</span>').join('')+'</div>':'<span class="muted">—</span>'}
-function serviceStars(p,now=new Date()){if(!p.joined)return [];const start=new Date(p.joined+'T00:00:00');if(Number.isNaN(+start))return [];return catalog.serviceStarLevels.filter(level=>{let month=start.getMonth()+level.months;let due=new Date(start.getFullYear(),month,1);due.setDate(Math.min(start.getDate(),new Date(due.getFullYear(),due.getMonth()+1,0).getDate()));return now>=due}).map(x=>x.name)}
-function awardEditor(p){if(!personCan(p,perms[4]))return;modal('Edit awards · '+p.name,'<p class="muted">Tick all awards earned by this member. Service Stars are computed from the date joined.</p><div class="award-check-grid">'+awardGroups.map(g=>'<fieldset><legend>'+esc(g.name)+'</legend>'+g.values.map(a=>'<label class="checkrow award-choice"><input type="checkbox" name="award'+awardNames.indexOf(a)+'" '+(p.awards.includes(a)?'checked':'')+'>'+esc(a)+'</label>').join('')+'</fieldset>').join('')+'</div><label class="field">Citation / notes (optional)<textarea name="citation" rows="3"></textarea></label>'+fld('Date','date',new Date().toISOString().slice(0,10),'date'),f=>{let chosen=awardNames.filter((a,i)=>f['award'+i]),legacy=p.awards.filter(a=>!awardNames.includes(a));for(let a of awardNames){if(chosen.includes(a)!==p.awards.includes(a))db.awardLog.unshift({person:p.id+' · '+p.name,type:a,action:chosen.includes(a)?'Issued':'Removed',citation:f.citation,date:f.date})}p.awards=[...chosen,...legacy];save('Updated awards for '+p.id)})}
-function awards(){let list=peopleFilter();return head('Awards & decorations','Personnel awards, organized by category.')+panel('Personnel awards',recordToolbar(list)+'<p class="muted small">Service Stars are automatic and cannot be manually issued.</p>'+wideRecordTable(['Personnel','Rank','Element',...awardGroups.map(g=>g.name),'Service Stars',''],list.map(p=>[link(p),esc(p.rank),esc(elementLabel(p.unit,p.squad)),...awardGroups.map(g=>tagList(g.values.filter(a=>p.awards.includes(a)))),tagList(serviceStars(p)),personCan(p,perms[4])?btn('Edit awards','edit-awards:'+p.id):'—'])))+'<div style="margin-top:18px">'+panel('Award activity',wideRecordTable(['Recipient','Award','Action','Citation','Date'],db.awardLog.map(l=>[esc(l.person),esc(l.type),esc(l.action||'Issued'),esc(l.citation),esc(l.date)])))+'</div>'}
-function dossierAwardRows(p){let official=awardGroups.flatMap(g=>g.values.filter(a=>p.awards.includes(a)).map(a=>[esc(a),esc(g.name),status('Recorded')]));let automatic=serviceStars(p).map(a=>[esc(a),'Service Stars',status('Automatic')]);let legacy=p.awards.filter(a=>!awardNames.includes(a));return table(['Award','Category','Status'],[...official,...automatic])+(legacy.length?'<details><summary>Previous demo awards</summary>'+tagList(legacy)+'</details>':'')}
+let demoViewerId = sessionStorage.getItem('sob-demo-person-id') || db.people[0]?.id;
 
-function shopPage(){return head('S-Shops','Department directory and team assignments.')+'<div class="grid cards shop-grid">'+shops.map((shop,i)=>{let teams=db.shopTeams[shop]||[],staff=db.people.filter(p=>memberships(p).includes(shop));let teamBlock=(t,label)=>'<section class="shop-team"><div class="row between"><h3>'+esc(label)+'</h3>'+(t&&teamAllowed()?btn('Edit team','rename-team:'+shop+'|'+t):'')+'</div>'+staff.filter(p=>(teams.includes(shopTeamOf(p,shop))?shopTeamOf(p,shop):'')===t).map(p=>'<div class="logrow">'+link(p)+'<small>'+esc(p.rank)+'</small></div>').join('')+(!staff.some(p=>(teams.includes(shopTeamOf(p,shop))?shopTeamOf(p,shop):'')===t)?'<p class="muted small">No assigned staff.</p>':'')+'</section>';return panel(shop,'<p>'+catalog.shops[i][2]+'</p>'+teams.map(t=>teamBlock(t,t)).join('')+teamBlock('','Department staff / unassigned team')+(teamAllowed()?'<div class="actions">'+btn('Add team','new-team:'+shop)+btn('Assign staff','shop:'+shop)+'</div>':''))}).join('')+'</div>'}
-function teamModal(shop,old=''){if(!teamAllowed()||!shops.includes(shop))return;let teams=db.shopTeams[shop];modal(old?'Edit team':'Create team',fld('Team name','name',old),f=>{let name=f.name.trim();if(!name||name.includes('|')||teams.some(t=>t!==old&&t.toLowerCase()===name.toLowerCase())){toast('Choose a unique team name.');return false}if(old){teams[teams.indexOf(old)]=name;db.people.filter(p=>memberships(p).includes(shop)&&shopTeamOf(p,shop)===old).forEach(p=>p.shopAssignments[shop]=name)}else teams.push(name);save((old?'Renamed':'Created')+' '+shop+' team '+name)})}
-function shopAssign(shop){if(!teamAllowed()||!shops.includes(shop))return;modal('Assign staff · '+shop,personSel()+sel('Team','team',['Department staff / unassigned team',...db.shopTeams[shop]]),f=>{let p=personFrom(f);p.shops=[...new Set([...memberships(p),shop])];p.shopAssignments??={};p.shopAssignments[shop]=f.team==='Department staff / unassigned team'?'':f.team;save(p.id+' assigned to '+shop+(f.team?' / '+f.team:''))})}
-function admin(){return head('Administration','Configure demo access roles and review audit history.',btn('Reset demo data','reset','danger',can(perms[6])))+'<div class="notice">Prototype permissions are interface demonstrations only. Real access control must be enforced by the future backend.</div><div class="grid dashgrid">'+panel('Role permission editor','<label class="field">Access role<select id="admin-role">'+option(roles,adminRole)+'</select></label>'+perms.map(p=>'<label class="checkrow"><input type="checkbox" data-perm="'+esc(p)+'" '+(db.roles[adminRole]?.includes(p)?'checked':'')+' '+(!can(perms[6])||adminRole==='Administrator'?'disabled':'')+'>'+esc(p)+'</label>').join('')+'<div class="actions">'+btn('Save permissions','save-perms','primary',can(perms[6])&&adminRole!=='Administrator')+'</div>')+panel('Access preview','<label class="field">Simulate role<select id="role-sim">'+option(roles,role)+'</select></label><p class="muted small">Change roles to test which editing actions are available. No Discord account is accessed.</p><div class="actions">'+btn('Login mockup','logout')+'</div>')+'</div>'+panel('Discord identity mapping', '<p class="muted">Administrator-only interface. Fictional Discord IDs match sign-ups to personnel.</p>'+table(['Personnel','Discord user ID',''],db.people.map(p=>[link(p),esc(p.discordId||'Not linked'),btn('Edit','edit:'+p.id)])))+'<div style="margin-top:18px">'+panel('Audit history',table(['Action','Date'],db.log.map(l=>[esc(l.text),esc(l.date)])))+'</div>'}
-const scoreKeys=['kills','vehicleKills','revives'];
-const scoreWeights={kills:1,vehicleKills:10,revives:5};
-function ensureScoreData(){let existingIds=new Set(db.events.map(e=>e.scoreId).filter(Boolean));for(let e of db.events){if(!e.scoreId){let base='op-'+e.date+'-'+e.name,n=1,id=base;while(existingIds.has(id))id=base+'-'+(++n);e.scoreId=id;existingIds.add(id)}}if(!Array.isArray(db.operationScores)){db.operationScores=[];for(const [j,e] of db.events.slice(0,3).entries()){eventDetails(e);for(const [i,p] of db.people.entries()){if(!['Present','Late','Partial'].includes(e.attendance[p.id]))continue;db.operationScores.push({eventId:e.scoreId,personId:p.id,unit:e.units[p.id]||p.unit,kills:(i*7+j*11)%28,vehicleKills:(i+j*2)%4,revives:p.billet==='Medic'?6+(i+j)%5:(i+j)%3,notes:'Illustrative operation result',source:'Demo',date:e.date})}}db.roles.Administrator=[...new Set([...db.roles.Administrator,perms[7]])];db.roles.Leadership=[...new Set([...db.roles.Leadership,perms[7]])]}}
-function scoreValue(r){return scoreKeys.reduce((sum,key)=>sum+(Number(r[key])||0)*scoreWeights[key],0)}
-function scoreRows(){ensureScoreData();return db.operationScores.filter(r=>(scoreEvent==='all'||r.eventId===scoreEvent)&&db.people.some(p=>p.id===r.personId))}
-function aggregateScores(rows,mode){let map=new Map();for(let r of rows){let p=db.people.find(p=>p.id===r.personId);if(!p)continue;let key=mode==='Unit'?r.unit:r.personId;let a=map.get(key)||{key,person:p,unit:r.unit,count:0,points:0,kills:0,vehicleKills:0,revives:0,members:new Set()};a.count++;a.points+=scoreValue(r);a.members.add(r.personId);for(let k of scoreKeys)a[k]+=Number(r[k])||0;map.set(key,a)}return [...map.values()].sort((a,b)=>mode==='Unit'?b.points/b.count-a.points/a.count||b.points-a.points||a.key.localeCompare(b.key):b.points-a.points||a.key.localeCompare(b.key))}
-function leaderboard(){let rows=scoreRows(),mode=scoreMode,ranked=aggregateScores(rows,mode),canScore=can(perms[7]);let display=ranked.filter(a=>mode==='Unit'?a.key.toLowerCase().includes(filter.toLowerCase()):[a.person.name,a.person.id,a.person.rank,a.person.unit].join(' ').toLowerCase().includes(filter.toLowerCase()));let podium=ranked.slice(0,3).map((a,i)=>'<div class="score-podium"><span class="rank-medal rank-'+(i+1)+'">'+(i+1)+'</span><div><h3>'+esc(mode==='Unit'?a.key:a.person.name)+'</h3><p class="muted small">'+esc(mode==='Unit'?a.members.size+' scored members':a.person.rank+' · '+a.person.id)+'</p></div><div class="score-num"><strong>'+esc(mode==='Unit'?(a.points/a.count).toFixed(1):a.points)+'</strong><small>'+ (mode==='Unit'?'Avg pts':'Total pts')+'</small></div></div>').join('');let rankRows=display.map(a=>{let idx=ranked.indexOf(a)+1;return mode==='Unit'?[String(idx),esc(a.key),String(a.members.size),String(a.count),String(a.kills),String(a.vehicleKills),String(a.revives),String(a.points),(a.points/a.count).toFixed(1)]:[String(idx),link(a.person),esc(a.person.unit),String(a.count),String(a.kills),String(a.vehicleKills),String(a.revives),'<strong class="score-accent">'+a.points+'</strong>']});let history=rows.slice().sort((a,b)=>b.date.localeCompare(a.date)||scoreValue(b)-scoreValue(a)).map(r=>{let p=db.people.find(p=>p.id===r.personId),e=db.events.find(e=>e.scoreId===r.eventId);return [esc(e?.name||'Archived operation'),link(p),esc(r.unit),String(r.kills||0),String(r.vehicleKills||0),String(r.revives||0),String(scoreValue(r)),esc(r.source),canScore?btn('Edit','edit-score:'+db.operationScores.indexOf(r)):'—']});return head('Operation leaderboard','Compare in-game operation contributions by personnel and unit.',btn('Record score','new-score','primary',canScore))+'<div class="notice">Fictional operation statistics. Proposed scoring uses only enemy eliminations, vehicle kills and medical revives. Unit standings use average points per scored member-operation.</div><div class="grid kpis">'+kpi('Enemy eliminations',rows.reduce((n,r)=>n+(Number(r.kills)||0),0),'Selected operations')+kpi('Vehicle kills',rows.reduce((n,r)=>n+(Number(r.vehicleKills)||0),0),'Selected operations')+kpi('Medical revives',rows.reduce((n,r)=>n+(Number(r.revives)||0),0),'Selected operations')+kpi('Points awarded',rows.reduce((n,r)=>n+scoreValue(r),0),'Selected operations')+'</div>'+panel('Standings','<div class="toolbar"><div class="row">'+btn('Individual','score-mode:Individual',mode==='Individual'?'primary':'')+btn('Units','score-mode:Unit',mode==='Unit'?'primary':'')+'</div><select id="score-event" aria-label="Filter operations"><option value="all" '+(scoreEvent==='all'?'selected':'')+'>All operations</option>'+db.events.map(e=>'<option value="'+esc(e.scoreId)+'" '+(scoreEvent===e.scoreId?'selected':'')+'>'+esc(e.date+' · '+e.name)+'</option>').join('')+'</select><input class="search" id="search" placeholder="Search '+(mode==='Unit'?'units':'personnel')+'" value="'+esc(filter)+'" aria-label="Search rankings"></div>'+(podium?'<div class="grid score-top">'+podium+'</div>':'')+table(mode==='Unit'?['Rank','Unit at operation','Members','Scored entries','Enemy eliminations','Vehicle kills','Medical revives','Total points','Avg points']:['Rank','Personnel','Current unit','Operations','Enemy eliminations','Vehicle kills','Medical revives','Total points'],rankRows))+'<div style="margin-top:18px">'+panel('Scoring rules','<div class="grid scoring-rules">'+[['Enemy elimination','1 pt'],['Vehicle kill','10 pts'],['Medical revive','5 pts']].map(r=>'<div class="score-rule"><span>'+r[0]+'</span><strong>'+r[1]+'</strong></div>').join('')+'</div><p class="muted small" style="margin-top:12px">One result per member and operation. Imported or manually scored records will replace the demo data; rules are provisional.</p>')+'</div><div style="margin-top:18px">'+panel('Operation score records',table(['Operation','Personnel','Unit at operation','Enemy eliminations','Vehicle kills','Medical revives','Points','Source',''],history))+'</div>'}
-function scoreField(label,key,val=0){return '<label class="field">'+esc(label)+'<input required type="number" name="'+key+'" min="0" max="10000" step="1" value="'+esc(val)+'"></label>'}
-function scoreModal(idx){if(!can(perms[7]))return;ensureScoreData();let r=Number.isInteger(idx)?db.operationScores[idx]:null,ev=db.events.find(e=>e.scoreId===(r?.eventId||scoreEvent))||db.events[0],p=db.people.find(x=>x.id===r?.personId)||db.people[0];let evSelect='<label class="field">Operation<select name="eventId">'+db.events.map(e=>'<option value="'+esc(e.scoreId)+'" '+(ev.scoreId===e.scoreId?'selected':'')+'>'+esc(e.date+' · '+e.name)+'</option>').join('')+'</select></label>',pSelect='<label class="field">Personnel<select name="personId">'+db.people.map(x=>'<option value="'+esc(x.id)+'" '+(p.id===x.id?'selected':'')+'>'+esc(x.id+' · '+x.name)+'</option>').join('')+'</select></label>';modal(r?'Edit operation result':'Record operation result',evSelect+pSelect+'<div class="grid score-form">'+scoreField('Enemy eliminations','kills',r?.kills)+scoreField('Vehicle kills','vehicleKills',r?.vehicleKills)+scoreField('Medical revives','revives',r?.revives)+'</div><label class="field">Notes (optional)<textarea name="notes" rows="2">'+esc(r?.notes||'')+'</textarea></label><p class="small muted">Record only verified operation participants. The same member and operation may have one score record.</p>',f=>{let event=db.events.find(e=>e.scoreId===f.eventId),person=db.people.find(x=>x.id===f.personId);if(!event||!person)return false;eventDetails(event);if(!['Present','Late','Partial'].includes(event.attendance[person.id])){toast('Confirm attendance for this member before recording a score.');return false}let duplicate=db.operationScores.findIndex(x=>x.eventId===f.eventId&&x.personId===f.personId);if(duplicate>=0&&duplicate!==idx){toast('Score already recorded for this member. Edit the existing record.');return false}let record={eventId:f.eventId,personId:f.personId,unit:event.units[person.id]||person.unit,notes:f.notes,source:'Manual demo',date:event.date};for(let key of scoreKeys){let n=Number(f[key]);if(!Number.isInteger(n)||n<0||n>10000){toast('Enter valid whole-number statistics.');return false}record[key]=n}if(r)db.operationScores[idx]=record;else db.operationScores.push(record);save('Operation score recorded for '+person.id+' · '+event.name)})}
-function recruitment(){return head('Recruitment','Review and manage applicant onboarding.')+'<div class="grid kpis">'+kpi('Pending review',db.applications.filter(a=>a.state==='Pending').length,'Applications')+kpi('Under review',db.applications.filter(a=>a.state==='Review').length,'Applications')+kpi('Accepted',db.applications.filter(a=>a.state==='Accepted').length,'Archived applications')+kpi('Denied',db.applications.filter(a=>a.state==='Denied').length,'Archived applications')+'</div>'+panel('Applications',table(['Applicant',...(hasRole('Administrator')?['Discord ID']:[]),'Submitted','Status',''],db.applications.map((a,i)=>[esc(a.name),...(hasRole('Administrator')?[esc(a.discordId)]:[]),esc(a.date),status(a.state),btn('Review','review-application:'+i)])))}
-function apply(){let a=db.applications.find(a=>a.discordId==='100000000000099999');return head('Apply to SOB','Demo applicant onboarding. A real Discord account is not accessed.')+(a?panel('Application status','<h3>'+esc(a.name)+'</h3><p>'+status(a.state)+'</p><p class="muted">'+esc(a.state==='Accepted'?'Accepted. Member access is now available in the demo.':'Your application is on file. You do not need to resubmit.')+'</p>'+(a.state==='Accepted'?btn('Enter member portal','enter-member','primary'):'')):panel('Membership application','<form id="application-form"><label class="field">Callsign<input required name="name" maxlength="40"></label><label class="field">Why do you want to join?<textarea required name="reason" rows="5"></textarea></label><button class="btn primary" type="submit">Submit application</button></form>'))}
-function reviewApplication(i){let a=db.applications[i];if(!a||!hasRole('Recruiter'))return;modal('Review '+a.name,'<p>'+esc(a.reason)+'</p>'+sel('Status','state',['Pending','Review','Accepted','Denied'],a.state)+'<label class="field">Internal notes<textarea name="notes" rows="4">'+esc(a.notes||'')+'</textarea></label>',f=>{Object.assign(a,f);if(a.state==='Accepted'&&!db.people.some(p=>p.discordId===a.discordId)){let p={id:String(Math.max(1000,...db.people.map(x=>Number(String(x.id).split('-').at(-1))||0))+1),name:a.name,discordId:a.discordId,rank:'Recruit',unit:'Unassigned',squad:'',billet:'Unbilleted',ftx:[],specialization:'Trooper',status:'Active',joined:new Date().toISOString().slice(0,10),shops:[],shopAssignments:{},role:'Member',quals:[],awards:[],exams:[]};db.people.push(p)}save('Application '+a.name+' · '+a.state)})}
-function rolePreview(){modal('Preview role permissions','<p class="muted">Select one or more management roles. Community access is always included for members. These roles are simulated.</p>'+roles.slice(1).map(r=>'<label class="checkrow"><input type="checkbox" name="'+r+'" '+(roleList().includes(r)?'checked':'')+'>'+r+'</label>').join('')+'<label class="field">Leadership jurisdiction<select name="scope">'+option(scopes,scopeUnit)+'</select></label>',f=>{scopeUnit=f.scope;attendanceScope='mine';sessionStorage.setItem('sob-scope',scopeUnit);changeRoles(roles.slice(1).filter(r=>f[r]).join(' + ')||'Member')},'Apply preview')}
-const views={leaderboard,home,dashboard,personnel:roster,profile:dossier,organization:org,billets,attendance,training,exams,awards,shops:shopPage,admin,recruitment,apply};
-function render(){if(role==='Applicant')page='apply';else if(!access(page)||!views[page])page='home';if(!logged){$('#app').innerHTML='<main class="login"><div class="panel"><div class="mark">SOB</div><div class="eyebrow" style="margin-top:20px">Republic Command</div><h1>Personnel access</h1><p class="muted">Special Operations Brigade personnel management system.</p><label class="field">Demo role<select id="login-role">'+option([...roles,'Applicant'],role)+'</select></label>'+btn('Continue with Discord (demo)','login','primary')+'<p class="small muted" style="margin-top:14px">No account authentication. Choose Applicant to test the one-time application workflow. Fictional data only.</p></div></main>';return}
-$('#app').innerHTML='<div class="shell"><div class="mobile-overlay" data-act="menu"></div><aside class="sidebar"><div class="brand"><div class="mark">SOB</div><div><strong>REPUBLIC</strong><small>COMMAND PORTAL</small></div></div>'+nav.filter(([title,items])=>role!=='Applicant'&&items.some(([id])=>access(id))).map(([title,items])=>'<nav class="navgroup" aria-label="'+title+'"><h4>'+title+'</h4>'+items.filter(([id])=>access(id)).map(([id,icon,label])=>'<button class="navitem '+(page===id?'active':'')+'" data-act="go:'+id+'"><span class="icon" aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')+'</nav>').join('')+'<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v0.8.1</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>'+esc(labels[page])+'</b></span></div><div class="account"><div class="avatar">CT</div><div class="identity"><strong>Demo operator</strong><small>'+esc(role)+' access</small></div>'+(role==='Applicant'?'':'<details class="account-menu"><summary>My account</summary><div class="account-dropdown">'+btn('My dossier','go:profile')+btn('Preview roles','preview-roles')+'</div></details>')+btn('Sign out','logout')+'</div></header><div class="content">'+views[page]()+'<footer class="footer">SOB PERSONNEL MANAGEMENT · FRONTEND PROTOTYPE · NO LIVE CONNECTION</footer></div></main></div>'}
-function modal(title,fields,onSubmit,submit='Save'){let d=$('#dialog');d.innerHTML='<form id="modal-form"><div class="row between"><h2>'+esc(title)+'</h2><button class="btn" type="button" data-act="close-modal">Close</button></div>'+fields+'<div class="actions"><button class="btn primary" type="submit">'+esc(submit)+'</button></div></form>';d.showModal();$('#modal-form').onsubmit=e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));if(onSubmit(f)!==false)d.close()}}
-const fld=(label,name,val='',type='text')=>'<label class="field">'+esc(label)+'<input required name="'+name+'" value="'+esc(val)+'" type="'+type+'"></label>';
-const sel=(label,name,items,v)=>'<label class="field">'+esc(label)+'<select name="'+name+'">'+option(items,v)+'</select></label>';
-const personSel=(id)=>{let p=db.people.find(p=>p.id===id)||db.people[0];return sel('Personnel','person',db.people.map(p=>p.id+' · '+p.name),p.id+' · '+p.name)};
-const personFrom=f=>db.people.find(p=>p.id===f.person.split(' · ')[0]);
-function companyOf(unit){return companies.find(c=>unit.startsWith(c+' / '))||unit}
-function platoonOf(unit){return unit.includes(' / ')?unit.split(' / ')[1]:''}
-function platoonsFor(company){return companies.includes(company)?catalog.companies.find(c=>c.name===company).platoons.map(p=>p+' Platoon').concat('Company HQ','Warden'):['']}
-function unitFrom(company,platoon){return companies.includes(company)?company+' / '+platoon:company}
-function validSquads(platoon){return platoon.includes('Platoon')?squadNames:['']}
-function slotElement(unit,squad){return unit+(squad&&squad!=='Platoon HQ'?' / '+squad:'')}
-function availableBillets(unit,squad,original){if(unit==='Unassigned')return ['Unbilleted'];let el=catalog.elements.find(e=>e.name===slotElement(unit,squad));if(!el)return ['Unbilleted'];return el.slots.flatMap(slot=>{let filled=db.people.filter(p=>p!==original&&slotElement(p.unit,p.squad)===el.name&&slot.billets.includes(p.billet)).length;return filled<slot.count?slot.billets:[]})}
-let editingPerson=null;
-function updateAssignment(changed){let c=$('#person-company'),p=$('#person-platoon'),q=$('#person-squad'),b=$('#person-billet');if(!c||!p||!q||!b)return;let ps=platoonsFor(c.value),currentP=ps.includes(p.value)?p.value:ps[0];if(changed==='person-company')currentP=ps[0];p.innerHTML=option(ps,currentP);p.disabled=!companies.includes(c.value);let qs=validSquads(currentP),currentQ=qs.includes(q.value)?q.value:qs[0];if(changed!=='person-squad')currentQ=qs[0];q.innerHTML=option(qs,currentQ);q.disabled=qs.length===1;let bs=availableBillets(unitFrom(c.value,currentP),currentQ,editingPerson);b.innerHTML=option(bs,bs.includes(b.value)?b.value:bs[0]);b.disabled=!bs.length;$('#billet-hint').textContent=bs.length?'Available positions in selected element.':'No open billets in selected element; choose a different squad or platoon.'}
-function editPerson(id){if(!can(perms[0]))return;let p=db.people.find(x=>x.id===id);if(p&&!personCan(p,perms[0]))return;editingPerson=p;let n=p||{id:String(Math.max(1000,...db.people.map(x=>Number(String(x.id).split('-').at(-1))||0))+1),name:'',rank:'Recruit',unit:'Unassigned',squad:'',billet:'Unbilleted',status:'Active',joined:new Date().toISOString().slice(0,10),shops:[],shopAssignments:{},role:'Member',quals:[],awards:[],ftx:[],exams:[],specialization:'Trooper'};let company=companyOf(n.unit),platoon=platoonOf(n.unit),squad=n.squad||validSquads(platoon)[0],billets=availableBillets(n.unit,squad,p);const selectId=(label,id,items,val,disabled=false)=>'<label class="field">'+label+'<select id="'+id+'" '+(disabled?'disabled':'')+'>'+option(items,val)+'</select></label>';
-modal(p?'Edit personnel · '+p.name:'Add personnel',fld('Callsign','name',n.name)+sel('Rank','rank',ranks,n.rank)+'<div class="assignment-grid">'+selectId('Company / brigade','person-company',[...companies,'Brigade HQ','Unassigned'],company)+selectId('Platoon / company staff / detachment','person-platoon',platoonsFor(company),platoon,!companies.includes(company))+selectId('Squad','person-squad',validSquads(platoon),squad,validSquads(platoon).length===1)+selectId('Billet','person-billet',billets,n.billet,!billets.length)+'</div><p class="muted small" id="billet-hint">'+(billets.length?'Available positions in selected element.':'No open billets in selected element.')+'</p>'+sel('Specialization','specialization',catalog.catalogs.specializations,n.specialization||'Trooper')+sel('Status','status',['Active','LOA','Reserve','Inactive','Discharged'],n.status)+fld('Date joined','joined',n.joined,'date')+'<fieldset class="shop-checkboxes"><legend>S-Shops</legend><p class="muted small">Select all departments this member belongs to.</p><div class="shop-options">'+shops.map((shop,i)=>'<label class="checkrow"><input type="checkbox" name="shop'+i+'" '+(memberships(n).includes(shop)?'checked':'')+'>'+esc(shop)+'</label>').join('')+'</div></fieldset>'+(hasRole('Administrator')?sel('Demo role','role',roles,n.role)+'<label class="field">Discord user ID<input name="discordId" value="'+esc(n.discordId||'')+'"></label>':''),f=>{let company=$('#person-company').value,platoon=$('#person-platoon').value,squad=$('#person-squad').value,unit=unitFrom(company,platoon),billet=$('#person-billet').value;if(!within({unit,squad})){toast('Assignment is outside your jurisdiction.');return false}if(!availableBillets(unit,squad,p).includes(billet)){toast('Select an available billet.');return false}if(f.discordId&&db.people.some(x=>x!==n&&x.discordId===f.discordId)){toast('Discord ID already assigned.');return false}n.shops=shops.filter((shop,i)=>f['shop'+i]);n.shopAssignments??={};for(let shop of Object.keys(n.shopAssignments))if(!n.shops.includes(shop))delete n.shopAssignments[shop];for(let i=0;i<shops.length;i++)delete f['shop'+i];if(!hasRole('Administrator')){delete f.discordId;delete f.role;if(!p)n.discordId=''}Object.assign(n,f,{unit,squad,billet});if(!p)db.people.push(n);save((p?'Updated ':'Added ')+n.id+' · '+n.name)})}
+// ---- Session identity and role preview ----
 
-document.addEventListener('click',e=>{let b=e.target.closest('[data-act]');if(!b||b.disabled)return;let [a,...rest]=b.dataset.act.split(':'),v=rest.join(':');if(a==='go')go(v);else if(a==='menu'){$('.sidebar')?.classList.toggle('open');$('.mobile-overlay')?.classList.toggle('open')}else if(a==='logout'){logged=false;sessionStorage.setItem('sob-demo-login','out');render()}else if(a==='login'){role=$('#login-role').value;sessionStorage.setItem('sob-demo-role',role);sessionStorage.setItem('sob-demo-login','in');logged=true;go(role==='Applicant'?'apply':'home')}else if(a==='dossier'){selected=v;profileTab='Overview';page='profile';location.hash='profile';render()}else if(a==='tab'){profileTab=v;render()}else if(a==='edit'||a==='add-person')editPerson(v);else if(a==='score-mode'){scoreMode=v;filter='';render()}else if(a==='new-score')scoreModal();else if(a==='edit-score')scoreModal(Number(v));else if(a==='close-modal')$('#dialog').close();else if(a==='preview-roles')rolePreview();else if(a==='review-application')reviewApplication(Number(v));else if(a==='enter-member')changeRoles('Member');else if(a==='new-event'&&can(perms[1]))modal('Create operation',fld('Date','date',new Date().toISOString().slice(0,10),'date')+'<p class="muted">Friday · Kilo Company + Brigade HQ<br>Saturday · Arca Company + Brigade HQ<br>Sunday · Grey Company + Brigade HQ<br>Brigade HQ appears on every operation date.</p>',f=>{if(db.events.some(e=>e.date===f.date)){toast('An operation already exists for this date.');return false}db.events.unshift(makeEvent(f));eventIndex=0;attendanceFilter='all';save('Created '+eventLabel(f))});else if(a==='demo-sync'&&can(perms[1]))demoSync();else if(a==='import-signups'&&hasRole('Administrator'))importModal();else if(a==='new-team')teamModal(v);else if(a==='rename-team'){let [shop,t]=v.split('|');teamModal(shop,t)}else if(a==='add-attendance'&&can(perms[1]))addAttendanceModal();else if((a==='save-draft'||a==='submit-attendance')&&can(perms[1])){let ev=currentEvent();let ids=Object.keys(ev.attendance),global=attendanceScope==='all'||hasRole('Administrator')||scopeUnit===units[0],target=ids.filter(id=>global||attendanceWithin(ev,id));if(a==='submit-attendance'&&!target.length){toast('No personnel in the selected view.');return}if(a==='submit-attendance'&&target.some(id=>ev.attendance[id]==='Pending')){toast('Verify all pending entries in your selected element before submitting.');return}ev.submitted??={};if(a==='submit-attendance')for(let id of target)ev.submitted[id]={by:role+' · '+scopeUnit,date:new Date().toISOString()};ev.state=a==='save-draft'?'Draft':ids.every(id=>ev.submitted[id])?'Submitted':'Draft';ev.lastEditor=role;ev.updatedAt=new Date().toISOString();save((a==='submit-attendance'?'Submitted '+(global?'operation':'element')+' attendance for':'Saved draft for')+' '+eventLabel(ev))}else if(a==='edit-training'&&can(perms[2])){let p=db.people.find(x=>x.id===v);if(!p)return;modal('Edit qualifications · '+p.name,trainings.map((t,i)=>'<label class="checkrow"><input type="checkbox" name="q'+i+'" '+(p.quals.includes(t)?'checked':'')+'>'+esc(t)+'</label>').join(''),f=>{p.quals=[...trainings.filter((t,i)=>f['q'+i]),...p.quals.filter(t=>!trainings.includes(t))];save('Updated qualifications for '+p.id)})}else if(a==='log-training'&&can(perms[2]))modal('Log training completion',personSel(v)+sel('Training','type',trainings)+sel('Result','result',['Passed','Failed','Incomplete'])+fld('Date','date',new Date().toISOString().slice(0,10),'date'),f=>{let p=personFrom(f);if(f.result==='Passed'&&!p.quals.includes(f.type))p.quals.push(f.type);db.trainingLog.unshift({...f,person:p.id+' · '+p.name});save(f.type+' recorded for '+p.id)});else if(a==='log-exam'&&can(perms[3]))examModal();else if(a==='exam-select-visible'){document.querySelectorAll('[data-exam-person]').forEach(el=>selectedExamPeople.add(el.dataset.examPerson));renderExamPeople()}else if(a==='exam-clear'){selectedExamPeople.clear();renderExamPeople()}else if(a==='edit-awards'&&can(perms[4])){let p=db.people.find(x=>x.id===v);if(p)awardEditor(p)}else if(a==='qualified'||a==='recipients'){let list=db.people.filter(p=>(a==='qualified'?p.quals:p.awards).includes(v));let d=$('#dialog');d.innerHTML='<div class="row between"><h2>'+esc(v)+'</h2>'+btn('Close','close-modal')+'</div>'+table(['Personnel','Rank'],list.map(p=>[esc(p.id+' · '+p.name),esc(p.rank)]));d.showModal()}else if(a==='shop'&&teamAllowed())shopAssign(v);else if(a==='save-perms'&&can(perms[6])&&adminRole!=='Administrator'){db.roles[adminRole]=[...document.querySelectorAll('[data-perm]:checked')].map(el=>el.dataset.perm);save('Updated permissions for '+adminRole)}else if(a==='reset'&&can(perms[6])){modal('Reset fictional records','<p>All local demo changes will be removed. This does not affect any real records.</p>',()=>{db=seed();upgrade();initializeRecordMetadata();eventIndex=0;save('Demo records reset')},'Reset demo')}});
-document.addEventListener('change',e=>{let el=e.target;if(el.dataset.examPerson){if(el.checked)selectedExamPeople.add(el.dataset.examPerson);else selectedExamPeople.delete(el.dataset.examPerson);$('#exam-selection-count').textContent=selectedExamPeople.size+' selected';return}if(el.id==='person-company'||el.id==='person-platoon'||el.id==='person-squad'){updateAssignment(el.id);return}if(el.id==='score-event'){scoreEvent=el.value;render()}if(el.id==='unit-filter'){unitFilter=el.value;render()}if(el.id==='event-select'){eventIndex=Number(el.value);attendanceFilter='all';render()}if(el.id==='attendance-scope'){attendanceScope=el.value;render()}if(el.id==='attendance-filter'){attendanceFilter=el.value;render()}if(el.dataset.att&&can(perms[1])){let ev=currentEvent();ev.attendance[el.dataset.att]=el.value;if(ev.submitted)delete ev.submitted[el.dataset.att];ev.state='Draft';render()}if(el.dataset.element&&can(perms[1])){let ev=currentEvent();if(!eventUnits(ev).includes(el.value)){toast('Select an element operating on this date.');return}ev.units[el.dataset.element]=el.value;ev.actualSquads[el.dataset.element]='';if(ev.submitted)delete ev.submitted[el.dataset.element];ev.state='Draft';render()}if(el.dataset.squad&&can(perms[1])){let ev=currentEvent();ev.actualSquads[el.dataset.squad]=el.value;if(ev.submitted)delete ev.submitted[el.dataset.squad];ev.state='Draft';render()}if(el.id==='admin-role'){adminRole=el.value;render()}if(el.id==='role-sim'||el.id==='quick-role'){role=el.value;sessionStorage.setItem('sob-demo-role',role);if(el.id==='quick-role')go(role==='Applicant'?'apply':'home');else render();toast('Previewing '+role+' permissions')}if(el.dataset.signup)updateMatch(el.dataset.signup)});
-function updateMatch(id){let sign=document.querySelector('[data-signup="'+id+'"]'),billet=document.querySelector('[data-day="'+id+'"]'),out=document.querySelector('[data-match="'+id+'"]');if(sign&&billet&&out)out.innerHTML=status(matchState(sign.value,billet.value))}
-document.addEventListener('input',e=>{if(e.target.id==='exam-history-search'){historySearch=e.target.value;$('#exam-history-results').innerHTML=filteredExamHistory();return}if(e.target.id==='exam-person-search'){renderExamPeople();return}if(e.target.dataset.day)updateMatch(e.target.dataset.day);if(e.target.id==='search'){filter=e.target.value;let pos=e.target.selectionStart;render();$('#search').focus();$('#search').setSelectionRange(pos,pos)}});
-document.addEventListener('submit',e=>{if(e.target.id!=='application-form')return;e.preventDefault();if(role!=='Applicant'||db.applications.some(a=>a.discordId==='100000000000099999'))return;let f=Object.fromEntries(new FormData(e.target));db.applications.push({...f,discordId:'100000000000099999',state:'Pending',date:new Date().toISOString().slice(0,10)});save('Application submitted')});
-if(labels[location.hash.slice(1)])page=location.hash.slice(1);route();render();
+function viewerId() {
+  return db.people.find(p => p.id === demoViewerId)?.id || db.people[0]?.id
+}
+
+function viewer() {
+  return db.people.find(p => p.id === viewerId())
+}
+
+function setDemoViewer(id) {
+  if (db.people.some(p => p.id === id)) {
+    demoViewerId = id;
+    sessionStorage.setItem('sob-demo-person-id', id)
+  }
+}
+
+selected = viewerId();
+
+if (role === 'Examiner') role = 'Leadership';
+
+let attendanceFilter = 'all', scopeUnit = normalizedUnit(sessionStorage.getItem('sob-scope') || units[0]), attendanceScope = 'mine';
+
+const scopes = [
+  units[0],
+  ...new Set(units.filter(u => u.includes(' / ')).map(u => u.split(' / ')[0])),
+  ...units.slice(1),
+  ...units.filter(u => u.includes(' Platoon')).flatMap(u => squadNames.slice(1).map(s => elementLabel(u, s)))
+];
+
+if (!scopes.includes(scopeUnit)) scopeUnit = units[0];
+
+const nav = [
+  [
+    'COMMUNITY',
+    [
+      ['home', '⌂', 'Home'],
+      ['organization', '▦', 'ORBAT'],
+      ['personnel', '◎', 'Personnel'],
+      ['leaderboard', '▥', 'Leaderboard'],
+      ['shops', '▥', 'S-Shops']
+    ]
+  ],
+  [
+    'LEADERSHIP',
+    [
+      ['dashboard', '▥', 'Dashboard'],
+      ['attendance', '◷', 'Attendance'],
+      ['exams', '▣', 'FTX / Exams'],
+      ['awards', '✦', 'Awards']
+    ]
+  ],
+  ['DEPARTMENTS', [['training', '◇', 'Training'], ['recruitment', '⊕', 'Recruitment']]],
+  ['SYSTEM', [['admin', '⚙', 'Administration']]]
+];
+
+// ---- Navigation and permissions ----
+
+function access(p) {
+  return communityPages.includes(p) || (p === 'apply' && role === 'Applicant') || (['dashboard', 'attendance', 'exams', 'awards', 'billets'].includes(p) && hasRole('Leadership')) || (p === 'training' && hasRole('Trainer')) || (p === 'recruitment' && hasRole('Recruiter')) || (p === 'admin' && hasRole('Administrator'))
+}
+
+function elementWithin(unit, squad, scope = scopeUnit) {
+  let full = elementLabel(unit, squad);
+  return scope === units[0] || unit === scope || full === scope || full.startsWith(scope + ' / ')
+}
+
+function within(p) {
+  return hasRole('Administrator') || elementWithin(p.unit, p.squad)
+}
+
+function teamAllowed() {
+  return hasRole('Administrator') || can(perms[5])
+}
+
+function personCan(p, permission) {
+  return can(permission) && (permission === perms[2] || within(p))
+}
+
+const labels = {
+  ...Object.fromEntries(nav.flatMap(g => g[1].map(([id,, n]) => [id, n]))),
+  profile: 'My dossier',
+  billets: 'Billeting',
+  apply: 'Application'
+};
+
+function can(p) {
+  return hasRole('Administrator') || roleList().some(r => db.roles[r]?.includes(p))
+}
+
+// ---- Persistence and navigation ----
+
+function save(message) {
+  if (message) db.log.unshift({text: message + ' · ' + role, date: new Date().toLocaleString()});
+  localStorage.setItem('sob-demo-v1', JSON.stringify(db));
+  render();
+  if (message) toast(message)
+}
+
+function toast(t) {
+  $('#toast').textContent = t;
+  $('#toast').style.display = 'block';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => $('#toast').style.display = 'none', 3500)
+}
+
+function go(p) {
+  if (role === 'Applicant') p = 'apply';
+  else if (!access(p) || !views[p]) p = 'home';
+  page = p;
+  filter = '';
+  unitFilter = 'All units';
+  if (p === 'profile') {
+    selected = viewerId();
+    profileTab = 'Overview'
+  }
+  location.hash = p;
+  render();
+  window.scrollTo(0, 0)
+}
+
+function route() {
+  let h = location.hash.slice(1);
+  if (role === 'Applicant') h = 'apply';
+  else if (!views[h] || !access(h)) h = 'home';
+  if (page !== h) {
+    page = h;
+    render()
+  }
+  if (location.hash.slice(1) !== h) location.hash = h
+}
+
+window.addEventListener('hashchange', route);
+
+// ---- Reusable UI helpers ----
+
+function status(t) {
+  let c = [
+    'Active',
+    'Present',
+    'Passed',
+    'Qualified',
+    'Eligible',
+    'Filled',
+    'Signed up',
+    'Matched',
+    'Walk-in',
+    'Submitted',
+    'Accepted'
+  ].includes(t) ?
+    'good' :
+    [
+    'LOA',
+    'Excused',
+    'Pending',
+    'Partial',
+    'Reserve',
+    'Late',
+    'Vacant',
+    'Tentative',
+    'Needs review',
+    'No billet',
+    'Draft',
+    'Review'
+  ].includes(t) ?
+    'warn' :
+    ['Absent', 'Failed', 'Ineligible', 'Declined', 'Denied'].includes(t) ? 'bad' : '';
+  return '<span class="status ' + c + '">' + esc(t) + '</span>'
+}
+
+const btn = (label, act, cls = '', enabled = true) => '<button type="button" class="btn ' + cls + '" data-act="' + esc(act) + '" ' + (enabled ? '' : 'disabled') + '>' + esc(label) +
+'</button>';
+
+const option = (items, v) => items.map(x => '<option ' + (x === v ? 'selected' : '') + '>' + esc(x) + '</option>').join('');
+
+const panel = (title, body, extra = '') => '<section class="panel"><div class="panelheader"><h2>' + esc(title) + '</h2>' + extra + '</div>' + body + '</section>';
+
+const head = (title, desc, action = '') => '<div class="pagehead"><div><div class="eyebrow">Special Operations Brigade</div><h1>' + esc(title) + '</h1><p>' + esc(desc) +
+'</p></div><div class="row">' + action +
+'</div></div>';
+
+const table = (heads, rows) => '<div class="tablewrap"><table><thead><tr>' + heads.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') +
+'</tbody></table>' + (!rows.length ? '<div class="empty">No matching records.</div>' : '') +
+'</div>';
+
+const link = p => '<button class="linkbtn" data-act="dossier:' + p.id + '">' + esc(p.name) + ' <span class="muted small">' + esc(p.id) +
+'</span></button>';
+
+const kpi = (l, v, f) => '<div class="kpi"><div class="label">' + esc(l) + '</div><div class="value">' + esc(v) + '</div><div class="foot">' + esc(f) +
+'</div></div>';
+
+function stats(e) {
+  let a = attendanceCounts([e]);
+  return {present: a.attended, required: a.scheduled, rate: a.rate ?? 0}
+}
+
+function eligible(p) {
+  return p.status === 'Active' && tracks.some(t => p.ftx.includes(t.ftx) && !p.exams.includes(t.exam))
+}
+
+// ---- Home and dashboard ----
+
+function home() {
+  let ev = db.events[0];
+  return '<section class="homehero"><div class="hero-copy"><div class="eyebrow">Special Operations Brigade</div><h1>Republic Command</h1><p>Your service record, unit resources, and operational information in one place.</p><div class="row">' +
+  btn('Open my dossier', 'go:profile', 'primary') + (access('dashboard') ? btn('Command dashboard', 'go:dashboard') : '') +
+  '</div></div></section><div class="home-section"><h2>Personnel resources</h2><div class="grid homecards">' + [
+    ['organization', 'Order of battle', 'Explore the brigade, companies and detachments.', 'command'],
+    ['personnel', 'Personnel', 'Browse member records and qualifications.', 'person'],
+    ['leaderboard', 'Operation leaderboard', 'Review individual and unit operation scores.', 'command'],
+    ['shops', 'S-Shop directory', 'Find staff and administrative responsibilities.', 'training'],
+    ['attendance', 'Operations & attendance', 'Verify operation rosters and attendance.', 'command'],
+    ['training', 'Training records', 'Manage qualifications and completions.', 'training'],
+    ['exams', 'FTX / Exams', 'Manage field training and exam results.', 'training'],
+    ['awards', 'Awards & decorations', 'Manage individual service awards.', 'person'],
+    ['recruitment', 'Recruitment', 'Review applications and onboarding.', 'person']
+  ].filter(([id]) => access(id)).map(([id, title, desc, theme]) => '<button class="homecard" data-act="go:' + id + '"><div class="homeart ' + theme + ' art-' + id +
+  '" aria-hidden="true"></div><div class="homecardcopy"><h3>' + esc(title) +
+  '</h3><p>' + esc(desc) +
+  '</p><span class="card-action">Open ' + esc(title.toLowerCase()) +
+  '</span></div></button>').join('') +
+  '</div></div><section class="panel home-event"><div class="panelheader"><h2>Latest operation</h2>' + status(ev.state) +
+  '</div><div class="row between"><div><h3>' + esc(ev.name) +
+  '</h3><p class="muted">' + esc(ev.date) +
+  '</p></div>' + (access('attendance') ? btn('View operation roster', 'go:attendance') : '') +
+  '</div></section>'
+}
+
+function dashboard() {
+  let active = db.people.filter(p => p.status === 'Active').length, rate = stats(db.events[0]).rate, elig = db.people.filter(eligible).length;
+  let chart = [72, 81, 76, 86, 80, ...db.events.slice(0, 3).reverse().map(e => stats(e).rate)];
+  return head('Command overview', 'Brigade personnel readiness and operational activity.', btn('View roster', 'go:personnel', 'primary')) +
+  '<div class="grid kpis">' + kpi('Total personnel', db.people.length, 'All rostered personnel') + kpi('Active duty', active, (db.people.length - active) + ' non-active') + kpi('Latest attendance', rate + '%', db.events[0].name) + kpi('Exam eligible', elig, 'Specialization exams') +
+  '</div><div class="grid dashgrid">' + panel('Operation attendance', '<div class="chart"><div class="axis"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div><div class="plot">' +
+  chart.map((v, i) => '<div class="chartcol"><b>' + v + '%</b><span style="height:' + v * .79 + '%"></span><small>W' + (i + 1) + '</small></div>').join('') +
+  '</div></div><p class="small muted">Five illustrative weeks and three recorded demo events.</p>', '<small>8 weeks</small>') + panel('Unit headcount', units.map(u => {
+    let n = db.people.filter(p => p.unit === u).length;
+    return '<div class="barline"><div class="row between"><span>' + esc(u.replace(' / ', ' · ')) + '</span><strong>' + n +
+    '</strong></div><div class="track"><div class="fill" style="width:' + Math.min(n / Math.max(db.people.length, 1) * 100 * 2, 100) +
+    '%"></div></div></div>'
+  }).join(''), '<small>Assigned strength</small>') +
+  '</div><div class="grid dashgrid2">' + panel('Recent activity', db.log.slice(0, 5).map(l => '<div class="logrow">' + esc(l.text) + '<small>' + esc(l.date) + '</small></div>').join('')) + panel('Readiness queue', '<div class="logrow">' + elig +
+  ' personnel eligible for exams <small>Examination management</small></div><div class="logrow">' + db.people.filter(p => p.status === 'LOA').length +
+  ' personnel on leave <small>Personnel roster</small></div><div class="logrow">' + db.people.filter(p => p.billet === 'Unassigned').length +
+  ' unassigned personnel <small>Billeting</small></div><div class="actions">' + btn('Review exams', 'go:exams') +
+  '</div>') +
+  '</div>'
+}
+
+let historySearch = '';
+
+let selectedExamPeople = new Set();
+
+const scoreKeys = ['kills', 'vehicleKills', 'revives'];
+
+const scoreWeights = {kills: 1, vehicleKills: 10, revives: 5};
+
+const views = {
+  leaderboard,
+  home,
+  dashboard,
+  personnel: roster,
+  profile: dossier,
+  organization: org,
+  billets,
+  attendance,
+  training,
+  exams,
+  awards,
+  shops: shopPage,
+  admin,
+  recruitment,
+  apply
+};
+
+// ---- Page shell and modal helpers ----
+
+function render() {
+  if (role === 'Applicant') page = 'apply';
+  else if (!access(page) || !views[page]) page = 'home';
+  if (!logged) {
+    $('#app').innerHTML = '<main class="login"><div class="panel"><div class="mark">SOB</div><div class="eyebrow" style="margin-top:20px">Republic Command</div><h1>Personnel access</h1><p class="muted">Special Operations Brigade personnel management system.</p><label class="field">Demo role<select id="login-role">' +
+    option([...roles, 'Applicant'], role) +
+    '</select></label>' + btn('Continue with Discord (demo)', 'login', 'primary') +
+    '<p class="small muted" style="margin-top:14px">No account authentication. Choose Applicant to test the one-time application workflow. Fictional data only.</p></div></main>';
+    return
+  }
+  $('#app').innerHTML = '<div class="shell"><div class="mobile-overlay" data-act="menu"></div><aside class="sidebar"><div class="brand"><div class="mark">SOB</div><div><strong>REPUBLIC</strong><small>COMMAND PORTAL</small></div></div>' +
+  nav.filter(([title, items]) => role !== 'Applicant' && items.some(([id]) => access(id))).map(([title, items]) => '<nav class="navgroup" aria-label="' + title + '"><h4>' + title + '</h4>' + items.filter(([id]) => access(id)).map(([id, icon, label]) => '<button class="navitem ' + (page === id ? 'active' : '') + '" data-act="go:' + id + '"><span class="icon" aria-hidden="true">' + icon +
+  '</span>' + label +
+  '</button>').join('') +
+  '</nav>').join('') +
+  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v0.8.2</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
+  '</b></span></div><div class="account"><div class="avatar">CT</div><div class="identity"><strong>' + esc(viewer()?.name || 'Demo operator') +
+  ' (demo)</strong><small>' + esc(role) +
+  ' access</small></div>' + (role === 'Applicant' ?
+    '' :
+    '<details class="account-menu"><summary>My account</summary><div class="account-dropdown">' +
+  btn('My dossier', 'go:profile') + btn('Preview roles', 'preview-roles') +
+  '</div></details>') + btn('Sign out', 'logout') +
+  '</div></header><div class="content">' + views[page]() +
+  '<footer class="footer">SOB PERSONNEL MANAGEMENT · FRONTEND PROTOTYPE · NO LIVE CONNECTION</footer></div></main></div>'
+}
+
+function modal(title, fields, onSubmit, submit = 'Save') {
+  let d = $('#dialog');
+  d.innerHTML = '<form id="modal-form"><div class="row between"><h2>' + esc(title) +
+  '</h2><button class="btn" type="button" data-act="close-modal">Close</button></div>' + fields +
+  '<div class="actions"><button class="btn primary" type="submit">' + esc(submit) +
+  '</button></div></form>';
+  d.showModal();
+  $('#modal-form').onsubmit = e => {
+    e.preventDefault();
+    let f = Object.fromEntries(new FormData(e.target));
+    if (onSubmit(f) !== false) d.close()
+  }
+}
+
+const fld = (label, name, val = '', type = 'text') => '<label class="field">' + esc(label) + '<input required name="' + name + '" value="' + esc(val) + '" type="' + type + '"></label>';
+
+const sel = (label, name, items, v) => '<label class="field">' + esc(label) + '<select name="' + name + '">' + option(items, v) + '</select></label>';
+
+const personSel = (id) => {
+  let p = db.people.find(p => p.id === id) || db.people[0];
+  return sel('Personnel', 'person', db.people.map(p => p.id + ' · ' + p.name), p.id + ' · ' + p.name)
+};
+
+const personFrom = f => db.people.find(p => p.id === f.person.split(' · ')[0]);
+
+let editingPerson = null;
+

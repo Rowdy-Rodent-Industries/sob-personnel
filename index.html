@@ -1,3 +1,27 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Special Operations Brigade personnel management prototype"><title>SOB | Republic Command</title><link rel="stylesheet" href="assets/css/style.css"></head>
-<body><div id="app"></div><dialog id="dialog"></dialog><div role="status" id="toast"></div><script src="assets/js/data.js" defer></script><script src="assets/js/app.js" defer></script></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Special Operations Brigade personnel management prototype">
+    <title>SOB | Republic Command</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+  </head>
+  <body>
+    <div id="app"></div>
+    <dialog id="dialog"></dialog>
+    <div role="status" id="toast"></div>
+
+    <!-- Load catalog and feature definitions before the shared app and startup. -->
+    <script src="assets/js/data.js" defer></script>
+    <script src="assets/js/features/personnel.js" defer></script>
+    <script src="assets/js/features/attendance.js" defer></script>
+    <script src="assets/js/features/records.js" defer></script>
+    <script src="assets/js/features/shops.js" defer></script>
+    <script src="assets/js/features/leaderboard.js" defer></script>
+    <script src="assets/js/features/recruitment.js" defer></script>
+    <script src="assets/js/features/admin.js" defer></script>
+    <script src="assets/js/app.js" defer></script>
+    <script src="assets/js/events.js" defer></script>
+  </body>
+</html>

@@ -1,38 +1,209 @@
-const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
-const root=path.resolve(__dirname,'..'),app={innerHTML:''},dialog={innerHTML:'',showModal(){},close(){}},form={},storage=new Map(),session=new Map(),els=new Map(),handlers={};
-const node=s=>{if(!els.has(s))els.set(s,{style:{},innerHTML:'',value:'',textContent:'',focus(){}});return els.get(s)};
-const ctx={console,structuredClone,crypto:require('node:crypto').webcrypto,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v)},document:{querySelector:s=>s==='#app'?app:s==='#dialog'?dialog:s==='#modal-form'?form:node(s),querySelectorAll:()=>[],addEventListener:(n,f)=>handlers[n]=f},window:{addEventListener(){},scrollTo(){}},location:{hash:''},setTimeout(){},clearTimeout(){},FormData:class{constructor(target){this.values=target.values}*[Symbol.iterator](){yield* Object.entries(this.values||{})}}};
-vm.createContext(ctx);for(let f of ['data.js','app.js'])vm.runInContext(fs.readFileSync(path.join(root,'assets/js',f),'utf8'),ctx);
-const run=s=>vm.runInContext(s,ctx);
-const submit=values=>form.onsubmit({preventDefault(){},target:{values}});
-assert.equal(run("nav.flatMap(x=>x[1]).filter(x=>access(x[0])).length"),5);
-run("role='Administrator';page='awards';render()");assert.match(app.innerHTML,/Support awards/);assert.match(app.innerHTML,/wide-records/);assert.match(app.innerHTML,/Performance awards/);assert.match(app.innerHTML,/Operational awards/);assert.match(app.innerHTML,/Service Stars/);
-assert.equal(run('awardNames.length'),45);
-run("awardEditor(db.people[0])");assert.match(dialog.innerHTML,/type="checkbox"/);assert.match(dialog.innerHTML,/Support awards/);assert.match(dialog.innerHTML,/Republic Cross/);
-const award=run('awardNames[1]');submit({award1:'on',citation:'test citation',date:'2026-12-30'});assert.equal(run('db.people[0].awards.includes(awardNames[1])'),true);assert.ok(run("db.awardLog.some(x=>x.citation==='test citation')"));
-run("page='exams';render()");assert.match(app.innerHTML,/Passed FTXs/);assert.match(app.innerHTML,/Passed Exams/);run('examModal()');assert.match(dialog.innerHTML,/exam-person-search/);assert.match(dialog.innerHTML,/Notes/);
-const ids=run('db.people.slice(1,3).map(p=>p.id)');run("selectedExamPeople.add(db.people[1].id);selectedExamPeople.add(db.people[2].id)");
-node('#exam-person-search').value='No match';run('renderExamPeople()');assert.equal(run('selectedExamPeople.size'),2);
-submit({type:'ARC FTX',result:'Passed',date:'2026-12-30',notes:'Batch test note'});
-assert.equal(run("db.people.slice(1,3).every(p=>p.ftx.includes('ARC FTX'))"),true);
-assert.equal(run("db.examLog.filter(l=>l.notes==='Batch test note').length"),2);
-assert.match(app.innerHTML,/View notes/);assert.match(app.innerHTML,/Batch test note/);assert.match(app.innerHTML,/exam-history-search/);run("historySearch='Batch test note'");assert.match(run('filteredExamHistory()'),/Batch test note/);run("historySearch='does not exist'");assert.doesNotMatch(run('filteredExamHistory()'),/Batch test note/);run("historySearch=''");
-run("examModal();selectedExamPeople.add(db.people[3].id)");submit({type:'ARC Exam',result:'Passed',date:'2026-12-30',notes:'blocked'});assert.equal(run("db.examLog.some(l=>l.notes==='blocked')"),false);
-run("examModal();selectedExamPeople.add(db.people[1].id)");submit({type:'ARC Exam',result:'Passed',date:'2026-12-30',notes:'passed exam'});assert.equal(run("db.people[1].exams.includes('ARC Exam')"),true);
-run("editPerson(db.people[1].id)");assert.match(dialog.innerHTML,/person-company/);assert.match(dialog.innerHTML,/person-platoon/);assert.match(dialog.innerHTML,/person-billet/);assert.doesNotMatch(dialog.innerHTML,/Scheduled operation days/);assert.match(dialog.innerHTML,/Company HQ/);assert.match(dialog.innerHTML,/name="shop0"/);assert.match(dialog.innerHTML,/Platoon CO/);assert.match(dialog.innerHTML,/Platoon XO/);
-assert.deepEqual(Array.from(run("availableBillets(units[1],'Platoon HQ',null)")),['Platoon XO']);assert.ok(run("availableBillets(units[1],'Platoon HQ',db.people[1]).includes('Platoon CO')"));assert.deepEqual(Array.from(run("availableBillets('Arca Company / Company HQ','',null)")),['Company CO','Company XO']);
-node('#person-company').value='Arca Company';node('#person-platoon').value='Alpha Platoon';node('#person-squad').value='Squad 4';node('#person-billet').value='Trooper';submit({name:'Edited Echo',rank:'Trooper',specialization:'Trooper',status:'Active',joined:'2026-01-01',shop0:'on',shop3:'on'});
-assert.equal(run("db.people[1].squad"),'Squad 4');assert.equal(run("db.people[1].billet"),'Trooper');assert.equal(run("scheduledDay(db.people[1].unit)"),'Saturday');assert.deepEqual(Array.from(run("db.people[1].shops")),['S-1 · Admin','S-4 · Development']);
-run("role='Leadership';scopeUnit=units[1]+' / Squad 4';page='attendance';render()");assert.match(app.innerHTML,/Submit element/);assert.doesNotMatch(app.innerHTML,/Manual JSON import/);run("let eTest=makeEvent({name:'Test',date:'2027-01-02',operationDay:'Saturday'});");assert.equal(run("eTest.scheduled[db.people[1].id]"),true);
-run("let friday=makeEvent({date:'2027-01-01'}), sunday=makeEvent({date:'2027-01-03'});");assert.equal(run("Object.keys(friday.attendance).every(id=>['Friday','Every operation'].includes(scheduledDay(db.people.find(p=>p.id===id).unit)))"),true);assert.equal(run("Object.keys(sunday.attendance).every(id=>['Sunday','Every operation'].includes(scheduledDay(db.people.find(p=>p.id===id).unit)))"),true);assert.equal(run("Object.keys(friday.attendance).length>0"),true);assert.equal(run("Object.keys(sunday.attendance).length>0"),true);run("let weekdayOp=makeEvent({date:'2027-01-04'})");assert.equal(run("[friday,eTest,sunday,weekdayOp].every(e=>e.scheduled[db.people[0].id]&&e.attendance[db.people[0].id]==='Pending')"),true);assert.equal(run("Object.keys(weekdayOp.attendance).every(id=>db.people.find(p=>p.id===id).unit==='Brigade HQ')"),true);assert.equal(run("eventUnits(friday).every(u=>u==='Brigade HQ'||u.startsWith('Kilo Company /'))"),true);
-run("syncRoster(friday,[{discordId:db.people[1].discordId,signup:'Signed up'}])");assert.equal(run("friday.scheduled[db.people[1].id]"),false);assert.equal(run("friday.attendance[db.people[1].id]"),'Pending');assert.equal(run("friday.units[db.people[1].id]"),'Kilo Company / Company HQ');
-run("role='Administrator';db.events.unshift(friday);eventIndex=0;page='attendance';render()");assert.match(app.innerHTML,/Friday · 2027-01-01/);assert.match(app.innerHTML,/Kilo Company \+ Brigade HQ/);assert.match(app.innerHTML,/pending-icon/);assert.doesNotMatch(app.innerHTML,/Grey Company \/ Sierra Platoon<\/option>/);
+// Smoke test: run with node tests/smoke.cjs.
+// Uses a fake browser and fictional local storage; no live data or network.
 
-run("role='Trainer';page='training';render()");assert.match(app.innerHTML,/Basic Training/);assert.match(app.innerHTML,/wide-records/);assert.doesNotMatch(app.innerHTML,/Discord user ID/);
-run("role='Administrator';page='shops';render()");assert.match(app.innerHTML,/S-4 · Development/);assert.match(app.innerHTML,/Add team/);assert.equal(run("memberships(db.people[1]).length"),2);run("db.shopTeams[shops[0]].push('Admin A');db.shopTeams[shops[3]].push('Dev A');db.people[1].shopAssignments={[shops[0]]:'Admin A',[shops[3]]:'Dev A'};render()");assert.match(app.innerHTML,/Admin A/);assert.match(app.innerHTML,/Dev A/);
-run("page='organization';render()");assert.match(app.innerHTML,/Kilo Company/);assert.match(app.innerHTML,/Squad 4/);assert.match(app.innerHTML,/Company headquarters/);
-run("page='leaderboard';render()");assert.match(app.innerHTML,/Operation leaderboard/);assert.match(app.innerHTML,/10 pts/);
-run("role='Member';page='exams';render()");assert.equal(run('page'),'home');
+// Node built-in tools.
+const vm = require('node:vm'), fs = require('node:fs'), assert = require('node:assert/strict'), path = require('node:path');
+
+// Minimal simulated browser state.
+const root = path.resolve(__dirname, '..'),
+  app = {innerHTML: ''},
+  dialog = {innerHTML: '', showModal() {}, close() {}},
+  form = {},
+  storage = new Map(),
+  session = new Map(),
+  els = new Map(),
+  handlers = {};
+const node = s => {
+  if (!els.has(s)) els.set(s, {style: {}, innerHTML: '', value: '', textContent: '', focus() {}});
+  return els.get(s)
+};
+const ctx = {
+  console,
+  structuredClone,
+  crypto: require('node:crypto').webcrypto,
+  localStorage: {getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v)},
+  sessionStorage: {getItem: k => session.get(k), setItem: (k, v) => session.set(k, v)},
+  document: {
+    querySelector: s => s === '#app' ? app : s === '#dialog' ? dialog : s === '#modal-form' ? form : node(s),
+    querySelectorAll: () => [],
+    addEventListener: (n, f) => handlers[n] = f
+  },
+  window: {addEventListener() {}, scrollTo() {}},
+  location: {hash: ''},
+  setTimeout() {},
+  clearTimeout() {},
+  FormData: class {
+    constructor(target) {
+      this.values = target.values
+    }
+    *[Symbol.iterator]() {
+      yield* Object.entries(this.values || {})
+    }
+  }
+};
+vm.createContext(ctx);
+// Load the same scripts in the same order as the actual website.
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
+  vm.runInContext(fs.readFileSync(path.join(root, src), 'utf8'), ctx, { filename: src });
+}
+const run = s => vm.runInContext(s, ctx);
+const submit = values => form.onsubmit({preventDefault() {}, target: {values}});
+
+// Community navigation and award editing.
+assert.equal(run("nav.flatMap(x=>x[1]).filter(x=>access(x[0])).length"), 5);
+run("role='Administrator';page='awards';render()");
+assert.match(app.innerHTML, /Support awards/);
+assert.match(app.innerHTML, /wide-records/);
+assert.match(app.innerHTML, /Performance awards/);
+assert.match(app.innerHTML, /Operational awards/);
+assert.match(app.innerHTML, /Service Stars/);
+assert.equal(run('awardNames.length'), 45);
+run("awardEditor(db.people[0])");
+assert.match(dialog.innerHTML, /type="checkbox"/);
+assert.match(dialog.innerHTML, /Support awards/);
+assert.match(dialog.innerHTML, /Republic Cross/);
+const award = run('awardNames[1]');
+submit({award1: 'on', citation: 'test citation', date: '2026-12-30'});
+assert.equal(run('db.people[0].awards.includes(awardNames[1])'), true);
+assert.ok(run("db.awardLog.some(x=>x.citation==='test citation')"));
+
+// Exam batch selection, notes, history search and prerequisites.
+run("page='exams';render()");
+assert.match(app.innerHTML, /Passed FTXs/);
+assert.match(app.innerHTML, /Passed Exams/);
+run('examModal()');
+assert.match(dialog.innerHTML, /exam-person-search/);
+assert.match(dialog.innerHTML, /Notes/);
+const ids = run('db.people.slice(1,3).map(p=>p.id)');
+run("selectedExamPeople.add(db.people[1].id);selectedExamPeople.add(db.people[2].id)");
+node('#exam-person-search').value = 'No match';
+run('renderExamPeople()');
+assert.equal(run('selectedExamPeople.size'), 2);
+submit({type: 'ARC FTX', result: 'Passed', date: '2026-12-30', notes: 'Batch test note'});
+assert.equal(run("db.people.slice(1,3).every(p=>p.ftx.includes('ARC FTX'))"), true);
+assert.equal(run("db.examLog.filter(l=>l.notes==='Batch test note').length"), 2);
+assert.match(app.innerHTML, /View notes/);
+assert.match(app.innerHTML, /Batch test note/);
+assert.match(app.innerHTML, /exam-history-search/);
+run("historySearch='Batch test note'");
+assert.match(run('filteredExamHistory()'), /Batch test note/);
+run("historySearch='does not exist'");
+assert.doesNotMatch(run('filteredExamHistory()'), /Batch test note/);
+run("historySearch=''");
+run("examModal();selectedExamPeople.add(db.people[3].id)");
+submit({type: 'ARC Exam', result: 'Passed', date: '2026-12-30', notes: 'blocked'});
+assert.equal(run("db.examLog.some(l=>l.notes==='blocked')"), false);
+run("examModal();selectedExamPeople.add(db.people[1].id)");
+submit({type: 'ARC Exam', result: 'Passed', date: '2026-12-30', notes: 'passed exam'});
+assert.equal(run("db.people[1].exams.includes('ARC Exam')"), true);
+
+// Personnel assignment, occupied billets and S-Shop memberships.
+run("editPerson(db.people[1].id)");
+assert.match(dialog.innerHTML, /person-company/);
+assert.match(dialog.innerHTML, /person-platoon/);
+assert.match(dialog.innerHTML, /person-billet/);
+assert.doesNotMatch(dialog.innerHTML, /Scheduled operation days/);
+assert.match(dialog.innerHTML, /Company HQ/);
+assert.match(dialog.innerHTML, /name="shop0"/);
+assert.match(dialog.innerHTML, /Platoon CO/);
+assert.match(dialog.innerHTML, /Platoon XO/);
+// A filled CO remains visible, but cannot be selected or overbooked.
+assert.match(run("billetPickerOptions(units[1],'Platoon HQ',null,'Platoon CO')"), /<option value="Platoon CO" disabled>Platoon CO \(filled\)<\/option>/);
+assert.match(run("billetPickerOptions(units[1],'Platoon HQ',null,'Platoon CO')"), /value="Platoon XO" selected/);
+// The current holder can keep their billet.
+assert.match(run("billetPickerOptions(units[1],'Platoon HQ',db.people[1],'Platoon CO')"), /value="Platoon CO" selected/);
+assert.deepEqual(Array.from(run("availableBillets(units[1],'Platoon HQ',null)")), ['Platoon XO']);
+assert.ok(run("availableBillets(units[1],'Platoon HQ',db.people[1]).includes('Platoon CO')"));
+assert.deepEqual(Array.from(run("availableBillets('Arca Company / Company HQ','',null)")), ['Company CO', 'Company XO']);
+node('#person-company').value = 'Arca Company';
+node('#person-platoon').value = 'Alpha Platoon';
+node('#person-squad').value = 'Squad 4';
+node('#person-billet').value = 'Trooper';
+submit({
+  name: 'Edited Echo',
+  rank: 'Trooper',
+  specialization: 'Trooper',
+  status: 'Active',
+  joined: '2026-01-01',
+  shop0: 'on',
+  shop3: 'on'
+});
+assert.equal(run("db.people[1].squad"), 'Squad 4');
+assert.equal(run("db.people[1].billet"), 'Trooper');
+assert.equal(run("scheduledDay(db.people[1].unit)"), 'Saturday');
+assert.deepEqual(Array.from(run("db.people[1].shops")), ['S-1 · Admin', 'S-4 · Development']);
+
+// Attendance jurisdiction, company schedules, brigade HQ and guests.
+run("role='Leadership';scopeUnit=units[1]+' / Squad 4';page='attendance';render()");
+assert.match(app.innerHTML, /Submit element/);
+assert.doesNotMatch(app.innerHTML, /Manual JSON import/);
+run("let eTest=makeEvent({name:'Test',date:'2027-01-02',operationDay:'Saturday'});");
+assert.equal(run("eTest.scheduled[db.people[1].id]"), true);
+run("let friday=makeEvent({date:'2027-01-01'}), sunday=makeEvent({date:'2027-01-03'});");
+assert.equal(run("Object.keys(friday.attendance).every(id=>['Friday','Every operation'].includes(scheduledDay(db.people.find(p=>p.id===id).unit)))"), true);
+assert.equal(run("Object.keys(sunday.attendance).every(id=>['Sunday','Every operation'].includes(scheduledDay(db.people.find(p=>p.id===id).unit)))"), true);
+assert.equal(run("Object.keys(friday.attendance).length>0"), true);
+assert.equal(run("Object.keys(sunday.attendance).length>0"), true);
+run("let weekdayOp=makeEvent({date:'2027-01-04'})");
+assert.equal(run("[friday,eTest,sunday,weekdayOp].every(e=>e.scheduled[db.people[0].id]&&e.attendance[db.people[0].id]==='Pending')"), true);
+assert.equal(run("Object.keys(weekdayOp.attendance).every(id=>db.people.find(p=>p.id===id).unit==='Brigade HQ')"), true);
+assert.equal(run("eventUnits(friday).every(u=>u==='Brigade HQ'||u.startsWith('Kilo Company /'))"), true);
+run("syncRoster(friday,[{discordId:db.people[1].discordId,signup:'Signed up'}])");
+assert.equal(run("friday.scheduled[db.people[1].id]"), false);
+assert.equal(run("friday.attendance[db.people[1].id]"), 'Pending');
+assert.equal(run("friday.units[db.people[1].id]"), 'Kilo Company / Company HQ');
+run("role='Administrator';db.events.unshift(friday);eventIndex=0;page='attendance';render()");
+assert.match(app.innerHTML, /Friday · 2027-01-01/);
+assert.match(app.innerHTML, /Kilo Company \+ Brigade HQ/);
+assert.match(app.innerHTML, /pending-icon/);
+assert.doesNotMatch(app.innerHTML, /Grey Company \/ Sierra Platoon<\/option>/);
+
+
+// Training, shops, organization and role visibility.
+run("role='Trainer';page='training';render()");
+assert.match(app.innerHTML, /Basic Training/);
+assert.match(app.innerHTML, /wide-records/);
+assert.doesNotMatch(app.innerHTML, /Discord user ID/);
+run("role='Administrator';page='shops';render()");
+assert.match(app.innerHTML, /S-4 · Development/);
+assert.match(app.innerHTML, /Add team/);
+assert.equal(run("memberships(db.people[1]).length"), 2);
+run("db.shopTeams[shops[0]].push('Admin A');db.shopTeams[shops[3]].push('Dev A');db.people[1].shopAssignments={[shops[0]]:'Admin A',[shops[3]]:'Dev A'};render()");
+assert.match(app.innerHTML, /Admin A/);
+assert.match(app.innerHTML, /Dev A/);
+run("page='organization';render()");
+assert.match(app.innerHTML, /Kilo Company/);
+assert.match(app.innerHTML, /Squad 4/);
+assert.match(app.innerHTML, /Company headquarters/);
+run("page='leaderboard';render()");
+assert.match(app.innerHTML, /Operation leaderboard/);
+assert.match(app.innerHTML, /10 pts/);
+run("role='Member';page='exams';render()");
+assert.equal(run('page'), 'home');
 run("let legacyOp=makeEvent({date:'2027-01-08'});let bid=db.people[0].id;for(let k of ['attendance','signups','scheduled','dayBillets','units','sources','originalUnits','originalSquads','actualSquads'])if(legacyOp[k])delete legacyOp[k][bid];delete legacyOp.brigadeScheduleV081;legacyOp.state='Submitted';db.events.push(legacyOp);upgrade();");
-assert.equal(run("legacyOp.scheduled[bid]&&legacyOp.attendance[bid]==='Pending'&&legacyOp.state==='Draft'"),true);
+assert.equal(run("legacyOp.scheduled[bid]&&legacyOp.attendance[bid]==='Pending'&&legacyOp.state==='Draft'"), true);
+// A member viewing another dossier sees passes, never failed/incomplete attempts or private notes.
+run("let privatePerson=db.people[1];db.examLog.push({personId:privatePerson.id,person:privatePerson.id+' · '+privatePerson.name,category:'Exam',type:'ARC Exam',result:'Failed',date:'2026-12-29',notes:'Private retest feedback'});role='Member';setDemoViewer(db.people[0].id);selected=privatePerson.id;page='profile';profileTab='FTX / Exams';render()");
+assert.match(app.innerHTML, /ARC FTX/);
+assert.match(app.innerHTML, /Passed/);
+assert.doesNotMatch(app.innerHTML, /Private retest feedback|Failed|Recorded results|2026-12-29|Not recorded/);
+run("setDemoViewer(privatePerson.id);render()");
+assert.match(app.innerHTML, /Private retest feedback/);
+assert.match(app.innerHTML, /Failed/);
+assert.match(app.innerHTML, /Recorded results/);
+run("go('profile')");
+assert.equal(run('selected===viewerId()'), true);
+run("setDemoViewer(db.people[0].id);role='Leadership';scopeUnit=units[1];selected=privatePerson.id;page='profile';profileTab='FTX / Exams';render()");
+assert.match(app.innerHTML, /Private retest feedback/);
+run("scopeUnit=units[3];render()");
+assert.doesNotMatch(app.innerHTML, /Private retest feedback|Failed|Recorded results/);
+run("historySearch='Private retest feedback'");
+assert.doesNotMatch(run('filteredExamHistory()'), /Private retest feedback/);
+run("scopeUnit=units[0]");
+assert.match(run('filteredExamHistory()'), /Private retest feedback/);
+run("role='Trainer';render()");
+assert.doesNotMatch(app.innerHTML, /Private retest feedback|Failed|Recorded results/);
+run("role='Administrator';render()");
+assert.match(app.innerHTML, /Private retest feedback/);
 console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT and leaderboard.');
