@@ -23,8 +23,9 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
       const d=await rpc('dossier',{id});const pathway=progress?await progress(id):null;if(request!==epoch)return;
       const rows=(arr,fn)=>list(arr,x=>'<div class="history-row">'+fn(x)+'</div>');
       const title=x=>'<strong>'+esc(x.name)+'</strong><span>'+esc(x.date||'')+'</span>';
-      body().innerHTML='<p class="muted">'+esc(p.personnel_number)+' · '+esc(p.rank)+' · '+esc(p.status)+'</p>'+
+      body().innerHTML='<p class="muted">'+esc(p.personnel_number)+(p.commando_number?' · Commando #'+esc(p.commando_number):'')+' · '+esc(p.rank)+' · '+esc(p.status)+'</p>'+
         (id===snapshot().access.self?panel('My location','<p class="small muted">Set your optional city for the community map. Your name and dossier details are never shown on map markers.</p><button type="button" class="btn" data-go="map">Edit my map location</button>'):'')+
+        panel('Operations attended','<p><strong>'+esc(d.operation_count??0)+'</strong> verified operations attended (Present, Late or Partial).</p>')+
         panel('Qualifications',rows(d.training,title))+panel('Awards',rows(d.awards,title)+(pathway?.service_stars||[]).map(x=>'<p class="record-chip">'+esc(x)+'</p>').join(''))+
         (pathway?.spec?panel('Specialization progression · '+pathway.spec,
           (pathway.requirements||[]).map(x=>'<div class="live-seat">'+esc(x.name)+'<span>'+ (x.passed?'Passed':'Pending')+'</span></div>').join('')+
