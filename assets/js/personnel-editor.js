@@ -56,7 +56,8 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
     $('personnel-dialog-body').innerHTML=
       '<form id="personnel-form"><fieldset '+(archived?'disabled':'')+' class="personnel-fields">'+
       field('Name',input('p-name',p.name,'required maxlength="40"'))+
-      field('Personnel number',input('p-number',p.personnel_number,'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"'))+
+      field('Clone ID (4 digits)',input('p-number',p.personnel_number,'required inputmode="numeric" pattern="[0-9]{4}" maxlength="4"'))+
+      field('Commando number (optional, 2–3 digits)',input('p-commando',p.commando_number||'','inputmode="numeric" pattern="[0-9]{2,3}" maxlength="3" placeholder="Unassigned"'))+
       field('Rank',select('p-rank',catalog.ranks,p.rank_id))+
       field('Joined on',input('p-joined',p.joined_on,'required type="date" max="'+esc(localDate())+'"'))+
       field('Status',select('p-status',(reserve?['Reserve']:archived?[p.status]:['Active','LOA','Inactive']).map(x=>({id:x,name:x})),p.status))+
@@ -74,7 +75,7 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
         select('p-disposition',[{id:'Discharged',name:'Discharged'},{id:'Retired',name:'Retired'}],'Discharged')+'<button type="button" class="btn danger" data-person-action="archive">Archive</button></div></section>':'')+
       (mode==='edit'?'<section class="personnel-private"><h3>Service history</h3>'+
       (detail.history.length?detail.history.map(h=>'<div class="history-row"><strong>'+esc(h.event_type)+'</strong><span>'+esc(h.effective_on||'Date not recorded')+'</span>'+
-      (h.previous_value&&h.new_value?'<p class="muted small">'+['rank_id','billet_slot_id','status','name','personnel_number'].filter(k=>h.previous_value[k]!==h.new_value[k]).map(k=>esc(k.replaceAll('_',' '))+': '+esc(h.previous_value[k]||'—')+' → '+esc(h.new_value[k]||'—')).join(' · ')+'</p>':'')+
+      (h.previous_value&&h.new_value?'<p class="muted small">'+['rank_id','billet_slot_id','status','name','personnel_number','commando_number'].filter(k=>h.previous_value[k]!==h.new_value[k]).map(k=>esc(k.replaceAll('_',' '))+': '+esc(h.previous_value[k]||'—')+' → '+esc(h.new_value[k]||'—')).join(' · ')+'</p>':'')+
       (h.private_notes?'<p>'+esc(h.private_notes)+'</p>':'')+'</div>').join(''):'<p class="muted">No service history recorded.</p>')+'</section>':'')+
       '<p id="personnel-message" role="status" class="live-error"></p>';
     if(reserve){$('p-group').disabled=true;$('p-element').disabled=true;$('p-billet').disabled=true;}
@@ -100,7 +101,7 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
     let data=detail?{id:detail.person.id,revision:detail.person.updated_at}:{};
     if(action==='create'||action==='edit'){
       if(!$('personnel-form').reportValidity())return;
-      Object.assign(data,{name:val('p-name'),personnel_number:val('p-number'),rank_id:val('p-rank'),joined_on:val('p-joined'),status:val('p-status'),preferred_company_id:val('p-company'),preferred_specialization:val('p-spec'),billet_slot_id:val('p-billet')});
+      Object.assign(data,{name:val('p-name'),personnel_number:val('p-number'),commando_number:val('p-commando'),rank_id:val('p-rank'),joined_on:val('p-joined'),status:val('p-status'),preferred_company_id:val('p-company'),preferred_specialization:val('p-spec'),billet_slot_id:val('p-billet')});
     }else{
       if(action==='archive'){
         data.status=val('p-disposition');
