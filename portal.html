@@ -8,16 +8,17 @@
   <meta name="description" content="SOB Personnel Management — live community personnel portal">
   <title>SOB | Republic Command</title>
   <link rel="stylesheet" href="assets/css/style.css">
-  <link rel="stylesheet" href="assets/css/live-portal.css?v=1.4.8">
+  <link rel="stylesheet" href="assets/css/live-portal.css?v=1.4.9">
   <link rel="stylesheet" href="assets/css/live-records.css?v=1.4.8">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" defer></script>
   <script src="assets/js/supabase-config.js" defer></script>
   <script src="assets/js/personnel-editor.js" defer></script>
   <script src="assets/js/role-views.js" defer></script>
   <script src="assets/js/live-records.js?v=1.4.8" defer></script>
-  <script src="assets/js/live-attendance.js?v=1.4.8" defer></script>
+  <script src="assets/js/live-attendance.js?v=1.4.9" defer></script>
   <script src="assets/js/live-command.js?v=1.4.8" defer></script>
-  <script src="assets/js/live-portal.js?v=1.4.8" defer></script>
+  <script src="assets/js/live-calendar.js" defer></script>
+  <script src="assets/js/live-portal.js?v=1.4.9" defer></script>
 </head>
 <body>
   <div class="live-shell">
@@ -45,7 +46,7 @@
         <div class="row"><span class="crumb">COMMAND / <b id="live-page-name">Access</b></span></div>
         <div class="account"><button class="btn live-bell" id="notification-bell" type="button" data-command-action="notifications" aria-label="Notifications" title="Notifications" hidden></button><span class="small muted" id="live-identity"></span><a class="btn" href="./">Account</a><button class="btn" id="live-sign-out" type="button">Sign out</button></div>
       </header>
-      <div class="content" id="live-content" aria-live="polite"><div class="panel"><h1>Checking access</h1><p class="muted">Connecting to Supabase…</p></div></div>
+      <div class="live-body"><div class="content" id="live-content" aria-live="polite"><div class="panel"><h1>Checking access</h1><p class="muted">Connecting to Supabase…</p></div></div><aside id="live-calendar-rail" class="live-calendar-rail" hidden aria-label="Upcoming events"></aside></div>
     </main>
   </div>
   <dialog id="personnel-dialog" class="personnel-dialog">
@@ -55,6 +56,9 @@
   <dialog id="role-dialog" class="personnel-dialog">
     <div class="panelheader"><h2 id="role-dialog-title">Personnel</h2><button type="button" class="btn" data-role-action="close">Close</button></div>
     <div id="role-dialog-body"></div>
+  </dialog>
+  <dialog id="calendar-dialog" class="personnel-dialog">
+    <div class="panelheader"><h2>Calendar</h2><button class="btn" type="button" data-calendar-action="close">Close</button></div><div id="calendar-dialog-body"></div>
   </dialog>
   <dialog id="command-dialog" class="personnel-dialog">
     <div class="panelheader"><h2 id="command-dialog-title">Command</h2><button class="btn" type="button" data-command-action="close">Close</button></div>

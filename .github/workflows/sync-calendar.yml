@@ -1,0 +1,26 @@
+name: Sync shared calendar
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '12,42 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: sob-calendar-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.3
+      - name: Import the public Knowledge Base calendar
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          SOB_RAIDHELPER_SYNC_SECRET: ${{ secrets.SOB_RAIDHELPER_SYNC_SECRET }}
+        run: python integration/sync-calendar.py
