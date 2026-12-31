@@ -22,12 +22,17 @@ export function readTemplates(raw){
 }
 export function pickOperations(events,mapping,now=new Date()){
   if(!Array.isArray(events)||events.length>10000)throw Error('Invalid posted-event list');
-  const candidates=new Map(),preview=new Map(),seen=new Set();
+  const candidates=new Map(),preview=new Map(),seen=new Set(),observed=[];
+  let invalid=0;
   const today=eastern(now).date;
   for(const event of events){
-    if(!event||!snowflake(event.id)||!templateId(event.templateId)||typeof event.startTime!=='number'||!Number.isSafeInteger(event.startTime))continue;
-    const stamp=new Date(event.startTime*1000),e=eastern(stamp);
-    if(Math.abs(+stamp-+now)>22*86400000||schedule[e.day]!==e.time)continue;
+    if(!event||!snowflake(event.id)||!templateId(event.templateId)||typeof event.startTime!=='number'||!Number.isSafeInteger(event.startTime)){invalid++;continue;}
+    const stamp=new Date(event.startTime*1000);
+    if(!Number.isFinite(+stamp)){invalid++;continue;}
+    const e=eastern(stamp);
+    if(Math.abs(+stamp-+now)>22*86400000)continue;
+    observed.push({date:e.date,day:e.day,time:e.time,template:event.templateId,expected:schedule[e.day]===e.time});
+    if(schedule[e.day]!==e.time)continue;
     const key=e.day+' '+e.time+' · template '+event.templateId;
     preview.set(key,(preview.get(key)||0)+1);
     if(!mapping||mapping[e.day]!==event.templateId||e.date<today)continue;
@@ -40,7 +45,7 @@ export function pickOperations(events,mapping,now=new Date()){
   for(const [date,rows] of candidates) {
     if(rows.length===1)selected.push(rows[0]);else ambiguous.push(date);
   }
-  return {selected,ambiguous,preview:[...preview].sort(([a],[b])=>a.localeCompare(b))};
+  return {selected,ambiguous,observed:observed.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),invalid,preview:[...preview].sort(([a],[b])=>a.localeCompare(b))};
 }
 export async function fetchPosted({origin,guild,key,fetcher=fetch,now=new Date()}){
   if(!key)throw Error('A Raid-Helper server API key is required for discovery');
@@ -68,9 +73,12 @@ export async function discover({origin,guild,key,templates,mode,fetcher=fetch,no
   if(active&&!mapping)throw Error('Automatic discovery requires the three operation template IDs');
   if(mode&&!['auto','preview','off'].includes(mode))throw Error('Invalid Raid-Helper discovery mode');
   const events=await fetchPosted({origin,guild,key,fetcher,now});
-  const {selected,ambiguous,preview}=pickOperations(events,active?mapping:null,now);
+  const {selected,ambiguous,preview,observed,invalid}=pickOperations(events,active?mapping:null,now);
   log('Raid-Helper discovery: '+(active?'automatic':'preview')+'; '+events.length+' posted events inspected.');
   if(!active){
+    for(const entry of observed.slice(0,100))log('Posted event: '+entry.date+' '+entry.day+' '+entry.time+' ET · template '+entry.template+(entry.expected?' · operation time':''));
+    if(observed.length>100)log('Preview capped at 100 event rows; matching template counts follow.');
+    if(invalid)log('Preview: '+invalid+' entries have unsupported ID, template or timestamp fields; no raw values logged.');
     for(const [label,count] of preview)log(label+' ('+count+' matching event'+(count===1?'':'s')+')');
     if(!preview.length)log('No events match the configured Friday/Saturday/Sunday start times in the listing window.');
     return;
