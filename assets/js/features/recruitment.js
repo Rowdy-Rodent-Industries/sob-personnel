@@ -4,24 +4,79 @@
 const newApplicantId = '100000000000099999';
 let applicantIdentity = sessionStorage.getItem('sob-applicant-identity') || newApplicantId;
 const recruitmentSpecs = ['ARC','RC','JT','Warden'];
+// Existing Pilot Theory/Practical records are the two pilot phases.
+const pilotPhaseAliases = {'Pilot Theory':'Pilot Training Phase 1','Pilot Practical':'Pilot Training Phase 2'};
+
+function wardenRequirements() {
+  return {
+    basic:['Basic Training 1','Basic Training 2'],
+    support:['Medical','Demolitions','Detachment','RTO'],
+    pilot:['Pilot Training Phase 1','Pilot Training Phase 2']
+  };
+}
+
+function isWardenUnit(unit) { return unit==='Warden HQ' || String(unit||'').endsWith(' / Warden'); }
+function wardenBilletHeld(p) { return isWardenUnit(p.unit) && !isUnbilleted(p) && !isReservist(p) && !isArchived(p); }
+function missingWardenTraining(p) {
+  return Object.values(wardenRequirements()).flat().filter(t=>!(p.quals||[]).includes(t));
+}
+function mayEnterWarden(p,unit,billet) {
+  // Existing Warden personnel can retain/transfer their appointment; new
+  // placements require the complete training pathway.
+  return !isWardenUnit(unit) || billet==='Unbilleted' || wardenBilletHeld(p) || missingWardenTraining(p).length===0;
+}
+
+function migrateWardenTrainingCatalog(groups) {
+  for (const group of groups) group.values=[...new Set(group.values.map(t=>pilotPhaseAliases[t]||t))];
+  const requiredGroups=[
+    ['Basic Training',wardenRequirements().basic],
+    ['Core',['Medical','Demolitions','RTO']],
+    ['Detachment',['Detachment',...wardenRequirements().pilot]]
+  ];
+  for (const [name,requirements] of requiredGroups) {
+    let group=groups.find(g=>g.name===name);
+    if (!group) {group={name,values:[]};groups.push(group);}
+    for (const t of requirements) if (!groups.some(g=>g.values.includes(t))) group.values.push(t);
+  }
+}
+
 const recruitmentSources = ['Reddit','Mod Discord','Allied Discord','Friends','Instagram','YouTube','TikTok','Steam','Other'];
 const defaultRecruitmentContent = {
-  progression:'Complete BCT 1 and 2, required specialization trainings and VCT, obtain a billet, pass your squad FTX, then pass the specialization exam.',
+  progression:'You enter SOB as an unbilleted Recruit. Complete the following milestones in order to earn your specialization.',
   signup:'Respond to at least three operations every month in Raid-Helper. Absence counts. First noncompliant month: check-in; second: warning; third: command removal review. A compliant month clears strikes. Approved reserves are exempt.',
-  training:'Complete both BCTs, the required specialization training and VCT. Other available training is listed below.',
+  training:'The required training for your chosen specialization is listed in the previous step. Other training is available as you progress.',
   knowledge:'Review the Constitution, Kit Guide and other unit policies in the knowledge base.',
   knowledgeUrl:'',
   discord:'Walk through the Discord server with your recruiter: announcements, operation sign-ups, relevant channels, and how to communicate with the unit.',
-  requirements:{ARC:['ARC','VCT'],RC:['Commando','VCT'],JT:['Jumptrooper','VCT']},
-  requirementsConfirmed:false
+  requirements:{ARC:[],RC:[],JT:[]}
 };
 
 function initializeRecruitment() {
   db.recruitmentContent ??= structuredClone(defaultRecruitmentContent);
+  const content=db.recruitmentContent;
+  // Preserve admin customizations, but migrate the old generic defaults.
+  if (content.progression==='Complete BCT 1 and 2, required specialization trainings and VCT, obtain a billet, pass your squad FTX, then pass the specialization exam.') content.progression=defaultRecruitmentContent.progression;
+  if (content.training==='Complete both BCTs, the required specialization training and VCT. Other available training is listed below.') content.training=defaultRecruitmentContent.training;
+  for (const p of db.people) if (p.quals?.some(t=>pilotPhaseAliases[t])) {
+    p.quals=[...new Set(p.quals.map(t=>pilotPhaseAliases[t]||t))];
+  }
+  content.requirements ??= structuredClone(defaultRecruitmentContent.requirements);
+  for (const spec of Object.keys(content.requirements)) content.requirements[spec]=[...new Set(content.requirements[spec].map(t=>pilotPhaseAliases[t]||t))];
+  for (const spec of ['ARC','RC','JT']) content.requirements[spec] ??= [];
   for (const a of db.applications) {
     a.kind ??= 'New';
     if (a.state === 'Review') a.state = 'Pending';
     if (a.state === 'Pending' && !a.step) a.step = 1;
+    if (a.kind==='New' && a.state==='Pending' && !a.submitted && a.wizardVersion!==2) {
+      // In-progress applicants revisit the new dedicated progression page.
+      a.step=Math.min(a.step,3);
+      a.wizardVersion=2;
+    }
+    if (a.kind==='New' && a.spec==='Warden' && a.state==='Pending' && !a.submitted && !a.wardenPathV1) {
+      a.step=Math.min(a.step,3);
+      a.progressionAcknowledged=false;
+      a.wardenPathV1=true;
+    }
   }
 }
 
@@ -65,7 +120,7 @@ function recruitmentStart(kind) {
   if ((kind==='New' && member) || (kind==='Returning' && !isArchived(member))) {
     toast(kind==='New'?'This identity already has a dossier. Use Returning member if archived.':'Select an archived demo identity to test a returning member.');return;
   }
-  db.applications.push({kind,discordId:applicantIdentity,notificationId:'application-'+crypto.randomUUID(),state:'Pending',date:calendarToday(),step:1});
+  db.applications.push({kind,discordId:applicantIdentity,notificationId:'application-'+crypto.randomUUID(),state:'Pending',date:calendarToday(),step:1,wizardVersion:2});
   save();
 }
 
@@ -75,6 +130,53 @@ function recruitmentCheck(label,name,checked=false) {
 
 function safeKnowledgeLink(url) {
   try { const u = new URL(url); return u.protocol==='https:' ? u.href : ''; } catch { return ''; }
+}
+
+// Single source of truth shared by recruitment and dossier progression.
+// The required Core category is dynamic so newly added core training appears
+// immediately. Command may add further requirements but cannot deselect these.
+function specializationRequirements(spec) {
+  if (spec==='Warden') {
+    const r=wardenRequirements();
+    return {track:null,basic:r.basic,core:r.support,specialization:r.pilot};
+  }
+  const track=tracks.find(t=>t.code===spec);
+  const basic=['Basic Training 1','Basic Training 2'];
+  const core=[...(catalog.trainingGroups.find(g=>g.name==='Core')?.values || [])];
+  const mandatory=track ? [track.name,'VCT'] : [];
+  const additional=track ? [...new Set(db.recruitmentContent.requirements?.[spec] || [])]
+    .filter(t=>trainings.includes(t)&&![...basic,...core,...mandatory].includes(t)) : [];
+  return {track,basic,core,specialization:[...mandatory,...additional]};
+}
+
+function progressionStages(spec) {
+  const r=specializationRequirements(spec);
+  if (spec==='Warden') return [
+    {title:'Basic Combat Training',description:'Complete both BCT courses first.',items:r.basic},
+    {title:'Required Warden training',description:'Complete all four required support qualifications.',items:r.core},
+    {title:'Pilot training',description:'Complete both phases of pilot training.',items:r.specialization},
+    {title:'Billeted into Warden',description:'Once all required training is complete, you may be billeted into Warden.',items:[]}
+  ];
+  if (!r.track) return [];
+  return [
+    {title:'Basic Combat Training',description:'Complete both BCT courses first.',items:r.basic},
+    {title:'All core training',description:'Complete every core qualification listed below.',items:r.core},
+    {title:spec+' specialization training',description:'Complete your chosen specialization training and VCT.',items:r.specialization},
+    {title:'Billeted into a squad',description:'Until then, you remain unbilleted.',items:[]},
+    {title:'Field Training Exercise (FTX)',description:'Complete and pass your specialization FTX with your assigned squad.',items:[r.track.ftx]},
+    {title:'Passing exam',description:'After passing the FTX, pass the specialization exam to become fully qualified.',items:[r.track.exam]}
+  ];
+}
+
+function recruitmentProgression(a) {
+  const stages=progressionStages(a.spec);
+  const warden=a.spec==='Warden';
+  if (!stages.length) return '<p>Select a career path first.</p>';
+  return '<div class="recruit-path-intro"><h3>'+esc(warden?'Warden career path':a.spec+' qualification pathway')+'</h3><p>'+esc(warden?'You enter SOB as an unbilleted Recruit. Complete these eight required trainings before joining Warden.':db.recruitmentContent.progression)+'</p><p class="small muted">These are requirements you complete after joining, not prerequisites for submitting this application.</p></div>'+
+    '<ol class="recruit-progression">'+stages.map((stage,i)=>'<li><span class="recruit-stage-number">'+(i+1)+'</span><div><h3>'+esc(stage.title)+'</h3><p>'+esc(stage.description)+'</p>'+
+      (stage.items.length?'<ul class="recruit-required-list">'+stage.items.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'')+'</div></li>').join('')+'</ol>'+
+    '<div class="recruit-finish"><strong>'+esc(warden?'Warden progression complete':'Fully specialized · '+a.spec)+'</strong><p>'+esc(warden?'All required training completed and billeted into Warden. No FTX or passing exam is required.':'All required training, billeting, FTX and passing exam milestones completed.')+'</p></div>'+
+    recruitmentCheck(warden?'I understand the Warden training and billeting requirements.':'I understand the full progression required to earn my specialization.','progression',!!a.progressionAcknowledged);
 }
 
 function newApplicationFields(a) {
@@ -87,14 +189,15 @@ function newApplicationFields(a) {
     recruitmentCheck('I am at least 16 years old.','age')+
     recruitmentCheck('I do not share my intended billet day with another unit.','conflict')+
     recruitmentCheck('I am able to participate in operations on my chosen day.','available');
-  if (a.step===3) return [
-    ['Specialization progression','progression'],['Monthly Raid-Helper sign-ups and strikes','signup'],
+  if (a.step===3) return recruitmentProgression(a);
+  if (a.step===4) return [
+    ['Monthly Raid-Helper sign-ups and strikes','signup'],
     ['Training requirements','training'],['Knowledge base: Constitution, Kit Guide and policies','knowledge']
   ].map(([label,key])=>'<section class="recruit-orientation"><h3>'+esc(label)+'</h3><p>'+esc(c[key])+'</p>'+
-    (key==='training'?'<p class="small muted">Available: '+esc(trainings.join(', '))+'</p>':'')+
+    (key==='training'?'<p class="small muted">Other available training: '+esc(trainings.filter(t=>!Object.values(specializationRequirements(a.spec)).filter(Array.isArray).flat().includes(t)).join(', ') || 'None')+'</p>':'')+
     (key==='knowledge'?(safeKnowledgeLink(c.knowledgeUrl)?'<p><a href="'+esc(safeKnowledgeLink(c.knowledgeUrl))+'" target="_blank" rel="noopener">Open knowledge base</a></p>':'<p class="small muted">Knowledge base link awaiting administrator configuration.</p>'):'')+
     recruitmentCheck('I have reviewed and understand this section.',key)+'</section>').join('');
-  if (a.step===4) return '<h3>Discord orientation</h3><p>'+esc(c.discord)+'</p>'+
+  if (a.step===5) return '<h3>Discord orientation</h3><p>'+esc(c.discord)+'</p>'+
     recruitmentCheck('I have completed the recruiter-led Discord walkthrough.','discord');
   return sel('Where did you hear about SOB?','source',recruitmentSources,a.source)+
     '<div id="referral-detail" '+(!['Friends','Other'].includes(a.source)?'hidden':'')+'><label class="field">Friend’s name / Other source<input name="sourceDetail" maxlength="120" value="'+esc(a.sourceDetail||'')+'"></label></div>';
@@ -119,10 +222,10 @@ function apply() {
     '<label class="field">Reason for leaving<textarea required name="leaving"></textarea></label><label class="field">Reason for returning<textarea required name="returning"></textarea></label>'+
     sel('Preferred operation day','day',['Friday','Saturday','Sunday']) :
     newApplicationFields(a);
-  const step=a.kind==='Returning'?'Return request':'Step '+a.step+' of 5 · '+['Personnel information','Eligibility','Unit orientation','Discord orientation','Recruitment source'][a.step-1];
+  const step=a.kind==='Returning'?'Return request':'Step '+a.step+' of 6 · '+['Personnel information','Eligibility','Specialization progression','Unit orientation','Discord orientation','Recruitment source'][a.step-1];
   return heading+panel(step,'<p>'+status('Pending')+'</p><form id="application-form">'+fields+
     '<div class="actions">'+(a.kind==='New'&&a.step>1?btn('Previous','recruit-back'):'')+
-    '<button class="btn primary" type="submit">'+(a.kind==='Returning'||a.step===5?'Submit for approval':'Continue')+'</button>'+
+    '<button class="btn primary" type="submit">'+(a.kind==='Returning'||a.step===6?'Submit for approval':'Continue')+'</button>'+
     '</div></form>');
 }
 
@@ -143,19 +246,23 @@ function submitRecruitmentStep(f) {
     const errors=checkRecruitIdentity(f.name,f.number,a.discordId);
     if (errors.length) {toast(errors.join(' '));return false;}
     if (!['Friday','Saturday','Sunday'].includes(f.day)||!recruitmentSpecs.includes(f.spec)) return false;
+    if (a.spec!==f.spec) a.progressionAcknowledged=false;
     Object.assign(a,{name:f.name.trim(),number:f.number,day:f.day,spec:f.spec,step:2});
   } else if (a.step===2) {
     if (!f.age||!f.conflict||!f.available) return false;
     a.eligibility=true;a.step=3;
   } else if (a.step===3) {
-    if (!['progression','signup','training','knowledge'].every(k=>f[k])) return false;
-    a.orientation=true;a.step=4;
+    if (!f.progression) return false;
+    a.progressionAcknowledged=true;a.step=4;
   } else if (a.step===4) {
+    if (!['signup','training','knowledge'].every(k=>f[k])) return false;
+    a.orientation=true;a.step=5;
+  } else if (a.step===5) {
     if (!f.discord) return false;
-    a.discordOrientation=true;a.step=5;
+    a.discordOrientation=true;a.step=6;
   } else {
     if (!recruitmentSources.includes(f.source)||(['Friends','Other'].includes(f.source)&&!f.sourceDetail?.trim())) {toast('Enter the referral details.');return false;}
-    if (!a.eligibility||!a.orientation||!a.discordOrientation) return false;
+    if (!a.eligibility||!a.progressionAcknowledged||!a.orientation||!a.discordOrientation) return false;
     a.source=f.source;a.sourceDetail=f.sourceDetail?.trim()||'';a.submitted=true;
   }
   save(a.submitted?'Membership request submitted':undefined);
@@ -175,7 +282,7 @@ function recruitment() {
 }
 
 function finalizeNewRecruit(a) {
-  if (!manageApplication(a)||a.kind!=='New'||a.state!=='Pending'||!a.submitted||!a.eligibility||!a.orientation||!a.discordOrientation) return false;
+  if (!manageApplication(a)||a.kind!=='New'||a.state!=='Pending'||!a.submitted||!a.eligibility||(a.wizardVersion===2&&!a.progressionAcknowledged)||!a.orientation||!a.discordOrientation) return false;
   const errors=checkRecruitIdentity(a.name,a.number,a.discordId);
   if (errors.length) {toast(errors.join(' '));return false;}
   db.people.push({id:a.number,name:a.name,discordId:a.discordId,rank:'Recruit',unit:'Unassigned',squad:'',billet:'Unbilleted',
@@ -202,7 +309,7 @@ function reviewApplication(i) {
     ['Previous name',a.previousName],['Previous number',a.previousNumber],['Previous rank',a.previousRank],
     ['Previous assignment',a.previousAssignment],['Reason for leaving',a.leaving],['Reason for return',a.returning]
   ] : [['Name',a.name],['Requested number',a.number],['Intended day',a.day],['Intended specialization',a.spec],
-      ['Eligibility',a.eligibility?'Confirmed':'Pending'],['Orientation',a.orientation?'Complete':'Pending'],
+      ['Eligibility',a.eligibility?'Confirmed':'Pending'],['Specialization progression',a.progressionAcknowledged?'Reviewed':a.submitted&&a.wizardVersion!==2?'Legacy application':'Pending'],['Orientation',a.orientation?'Complete':'Pending'],
       ['Discord walkthrough',a.discordOrientation?'Complete':'Pending'],['Source',a.source],['Source details',a.sourceDetail]];
   const archived=a.kind==='Returning'?db.people.find(p=>p.id===a.personId&&p.discordId===a.discordId):null;
   modal('Review · '+(a.name||'Applicant'),table(['Field','Value'],details.map(([k,v])=>[k,esc(v||'—')]))+
@@ -224,34 +331,47 @@ function reviewApplication(i) {
     });
 }
 
+// Admin can add optional requirements beyond the required common curriculum.
+function extraSpecializationOptions(spec) {
+  const r=specializationRequirements(spec);
+  return trainings.filter(t=>![...r.basic,...r.core,r.track?.name,'VCT'].includes(t));
+}
+
 function recruitmentConfig() {
   if (!brigadeCommand()) return;
   const c=db.recruitmentContent;
   modal('Recruitment content and requirements', ['progression','signup','training','knowledge','discord'].map(k=>
     '<label class="field">'+esc(k[0].toUpperCase()+k.slice(1))+'<textarea name="'+k+'" rows="3" required>'+esc(c[k])+'</textarea></label>').join('')+
     fld('Knowledge base HTTPS URL','knowledgeUrl',c.knowledgeUrl||'','url').replace(' required','')+
-    '<p class="muted">Select the exact required training for each specialization (BCT 1, BCT 2 and VCT are always included).</p>'+
-    ['ARC','RC','JT'].map(spec=>'<fieldset><legend>'+spec+'</legend>'+trainings.filter(t=>!['Basic Training 1','Basic Training 2','VCT'].includes(t)).map((t,i)=>
-      '<label class="checkrow"><input type="checkbox" name="'+spec+i+'" '+(c.requirements[spec]?.includes(t)?'checked':'')+'>'+esc(t)+'</label>').join('')+'</fieldset>').join('')+
-    '<label class="checkrow"><input type="checkbox" name="requirementsConfirmed" '+(c.requirementsConfirmed?'checked':'')+'>Command confirms these are the complete specialization requirements.</label>',
+    '<p class="muted">ARC, RC and JT require BCT 1 and 2, every Core training, VCT, and the track-specific course. Check only additional requirements below. Warden has its own fixed curriculum: BCT 1 and 2, Medical, Demolitions, Detachment, RTO and both pilot phases.</p>'+
+    ['ARC','RC','JT'].map(spec=>'<fieldset><legend>'+spec+' · additional requirements</legend><p class="small muted">Mandatory: '+esc([...specializationRequirements(spec).basic,...specializationRequirements(spec).core,specializationRequirements(spec).track.name,'VCT'].join(', '))+'</p>'+
+      extraSpecializationOptions(spec).map((t,i)=>'<label class="checkrow"><input type="checkbox" name="'+spec+i+'" '+(c.requirements[spec]?.includes(t)?'checked':'')+'>'+esc(t)+'</label>').join('')+'</fieldset>').join(''),
     f=>{
       if (f.knowledgeUrl&&!safeKnowledgeLink(f.knowledgeUrl)) {toast('Use an HTTPS knowledge base URL.');return false;}
       for (const k of ['progression','signup','training','knowledge','discord','knowledgeUrl']) c[k]=f[k]||'';
-      for (const spec of ['ARC','RC','JT']) c.requirements[spec]=['VCT',...trainings.filter(t=>!['Basic Training 1','Basic Training 2','VCT'].includes(t)).filter((t,i)=>f[spec+i])];
-      c.requirementsConfirmed=!!f.requirementsConfirmed;save('Updated recruitment content');
+      for (const spec of ['ARC','RC','JT']) c.requirements[spec]=extraSpecializationOptions(spec).filter((t,i)=>f[spec+i]);
+      save('Updated recruitment content');
     });
 }
 
 function specializationProgress(p) {
-  const spec=p.preferredSpec && p.preferredSpec!=='None' ? p.preferredSpec : p.specialization;
-  const track=tracks.find(t=>t.code===spec);
-  if (!track) return '<p class="muted small">'+esc(spec==='Warden'?'Warden path: command must define its qualification requirements.':'No specialization preference recorded.')+'</p>';
-  const c=db.recruitmentContent, requirements=c.requirements[spec]||[];
-  const checks=[['BCT 1 and 2',['Basic Training 1','Basic Training 2'].every(t=>p.quals.includes(t))],
-    ['Specialization training and VCT',c.requirementsConfirmed&&requirements.length>0&&requirements.every(t=>p.quals.includes(t))],
-    ['Billeted',!isUnbilleted(p)&&!isReservist(p)&&!isArchived(p)],
-    ['Squad FTX',p.ftx.includes(track.ftx)],['Passing exam',p.exams.includes(track.exam)]];
-  return '<h3>Specialization progression · '+esc(spec)+'</h3>'+
-    (!c.requirementsConfirmed?'<p class="muted small">Exact specialization training checklist awaits command confirmation.</p>':'')+
-    table(['Milestone','Status'],checks.map(([label,done])=>[esc(label),status(done?'Passed':'Pending')]));
+  const spec=isWardenUnit(p.unit) ? 'Warden' : p.preferredSpec && p.preferredSpec!=='None' ? p.preferredSpec : p.specialization;
+  if (spec==='Warden') {
+    const r=wardenRequirements(), missing=missingWardenTraining(p), held=wardenBilletHeld(p);
+    const rows=[['Basic Combat Training',r.basic],['Required Warden training',r.support],['Pilot training',r.pilot]]
+      .flatMap(([label,items])=>items.map(t=>[esc(label),esc(t),status(p.quals.includes(t)?'Passed':'Pending')]));
+    rows.push(['Billeting','Billeted into Warden',status(held?'Passed':'Pending')]);
+    return '<h3>Warden progression</h3><p>'+status(!missing.length&&held?'Qualified':'Pending')+'</p>'+
+      '<p class="small muted">'+esc(missing.length?missing.length+' required training(s) remaining.':held?'All Warden requirements completed.':'All training completed; eligible for Warden billeting.')+'</p>'+
+      table(['Stage','Requirement','Status'],rows);
+  }
+  const r=specializationRequirements(spec);
+  if (!r.track) return '<p class="muted small">'+esc('No specialization preference recorded.')+'</p>';
+  const categories=[['Basic Combat Training',r.basic],['Core training',r.core],['Specialization training and VCT',r.specialization]];
+  const hasBillet=!isUnbilleted(p)&&!isReservist(p)&&!isArchived(p);
+  const rows=categories.flatMap(([label,items])=>items.map(t=>[esc(label),esc(t),status(p.quals.includes(t)?'Passed':'Pending')]));
+  rows.push(['Billeting','Billeted into a squad',status(hasBillet?'Passed':'Pending')],['Squad FTX',esc(r.track.ftx),status(p.ftx.includes(r.track.ftx)?'Passed':'Pending')],['Passing exam',esc(r.track.exam),status(p.exams.includes(r.track.exam)?'Passed':'Pending')]);
+  const complete=[...r.basic,...r.core,...r.specialization].every(t=>p.quals.includes(t))&&hasBillet&&p.ftx.includes(r.track.ftx)&&p.exams.includes(r.track.exam);
+  return '<h3>Specialization progression · '+esc(spec)+'</h3><p>'+status(complete?'Qualified':'Pending')+'</p>'+
+    table(['Stage','Requirement','Status'],rows);
 }

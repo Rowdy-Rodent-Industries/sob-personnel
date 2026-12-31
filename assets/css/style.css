@@ -2265,3 +2265,17 @@ dialog .element-picker {
 .strike-1 { color: #f5d557; background: rgba(245,213,87,.13); }
 .strike-2 { color: #ffac66; background: rgba(255,172,102,.13); }
 .strike-3 { color: #ff8383; background: rgba(255,131,131,.16); }
+
+/* Dedicated specialization path: numbered stages with compact requirement lists. */
+.recruit-path-intro { margin-bottom: 16px; }
+.recruit-path-intro p { margin: 6px 0; }
+.recruit-progression { list-style:none; padding:0; margin:0; display:grid; gap:12px; }
+.recruit-progression > li { display:grid; grid-template-columns:34px minmax(0,1fr); gap:12px; align-items:start; border:1px solid rgba(148,163,184,.24); border-radius:6px; padding:14px; }
+.recruit-stage-number { display:grid; place-items:center; width:32px; height:32px; border:1px solid #55c9ed; color:#55c9ed; background:rgba(85,201,237,.08); font-weight:700; border-radius:4px; }
+.recruit-progression h3 { margin:0 0 4px; }
+.recruit-progression p { margin:0 0 8px; }
+.recruit-required-list { list-style:none; padding:0; margin:8px 0 0; display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:6px 12px; }
+.recruit-required-list li { display:flex; align-items:baseline; gap:8px; }
+.recruit-required-list li::before { content:""; flex:0 0 7px; height:7px; border:1px solid #55c9ed; }
+.recruit-finish { border-left:3px solid #55c9ed; background:rgba(85,201,237,.08); padding:12px 14px; margin:12px 0 16px; }
+.recruit-finish p { margin:5px 0 0; }

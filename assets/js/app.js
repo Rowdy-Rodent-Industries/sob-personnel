@@ -314,6 +314,7 @@ if (db.adminCatalog) {
     if (group) group.values.push('VCT');
     else db.adminCatalog.trainingGroups.push({name:'Specialization',values:['VCT']});
   }
+  migrateWardenTrainingCatalog(db.adminCatalog.trainingGroups);
   applyAdminCatalog(db.adminCatalog);
 }
 upgrade();
@@ -620,7 +621,7 @@ function render() {
   '</span>' + label +
   '</button>').join('') +
   '</nav>').join('') +
-  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.3</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
+  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.3.3</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
   '</b></span></div><div class="account"><div class="avatar">CT</div><div class="identity"><strong>' + esc(viewer()?.name || 'Demo operator') +
   ' (demo)</strong><small>' + esc(role) +
   ' access</small></div>' + (role === 'Applicant' ?

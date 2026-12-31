@@ -89,7 +89,7 @@ function adminCatalogChange(kind, groupName, oldName, newName, remove = false) {
   const all = groups.flatMap(g => g.values);
   if (oldName && !group.values.includes(oldName)) throw Error('Catalog item not found.');
   const protectedNames = kind === 'ranks' ? ['Recruit', 'Trooper'] :
-    kind === 'training' ? ['Basic Training 1', 'Basic Training 2'] : [];
+    kind === 'training' ? [...Object.values(wardenRequirements()).flat(),'VCT',...tracks.map(t=>t.name)] : [];
   if (oldName && protectedNames.includes(oldName) && (remove || oldName !== name)) throw Error('This core item is required by the demo workflow.');
   const inUse = oldName && db.people.some(p => Array.isArray(p[spec.field]) ? p[spec.field].includes(oldName) : p[spec.field] === oldName);
   const history = kind === 'awards' ? db.awardLog : kind === 'training' ? db.trainingLog : [];
@@ -102,6 +102,11 @@ function adminCatalogChange(kind, groupName, oldName, newName, remove = false) {
     if (!oldName) group.values.push(name);
     else {
       group.values[group.values.indexOf(oldName)] = name;
+      if (kind==='training' && db.recruitmentContent?.requirements) {
+        for (const spec of Object.keys(db.recruitmentContent.requirements)) {
+          db.recruitmentContent.requirements[spec]=db.recruitmentContent.requirements[spec].map(t=>t===oldName?name:t);
+        }
+      }
       // Update current records, preserving the original label in historical logs.
       for (const p of db.people) {
         if (Array.isArray(p[spec.field])) p[spec.field] = p[spec.field].map(v => v === oldName ? name : v);

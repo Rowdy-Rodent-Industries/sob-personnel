@@ -242,6 +242,10 @@ function editPerson(id) {
       toast('Select an available billet.');
       return false
     }
+    if (!mayEnterWarden(n,unit,billet)) {
+      toast('Complete Warden training first: '+missingWardenTraining(n).join(', ')+'.');
+      return false;
+    }
     if (f.discordId && db.people.some(x => x !== n && x.discordId === f.discordId)) {
       toast('Discord ID already assigned.');
       return false
