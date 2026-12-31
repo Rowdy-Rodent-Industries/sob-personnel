@@ -12,14 +12,16 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   const label=(text,html)=>'<label>'+esc(text)+html+'</label>';
   const btn=(text,action,extra='')=>'<button type="button" class="btn" data-command-action="'+esc(action)+'" '+extra+'>'+esc(text)+'</button>';
   const panel=(title,html)=>'<section class="panel"><div class="panelheader"><h2>'+esc(title)+'</h2></div>'+html+'</section>';
-  const metric=(name,value)=>'<div class="kpi"><div class="label">'+esc(name)+'</div><div class="value">'+esc(value)+'</div></div>';
+  const meter=(a,b)=>b>0?'<progress class="readiness-meter" value="'+esc(Math.max(0,Math.min(a,b)))+'" max="'+esc(b)+'" aria-label="'+esc(a+' of '+b)+'"></progress>':'';
+  const stat=(name,value,kind='')=>'<div class="command-stat '+kind+'"><span>'+esc(name)+'</span><strong>'+esc(value)+'</strong></div>';
+  const bellIcon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const element=id=>snap()?.elements.find(e=>e.id===id);
   const path=id=>elementName(id)==='—'?element(id)?.name||'Brigade':elementName(id);
   let epoch=0,dashEpoch=0,inboxEpoch=0,busy=false,mode='',currentPerson='',currentShop='',currentTeam='',prior=[],inbox=null,scopeGroup='',scopeId='';
   const dialog=()=>$('command-dialog');
   const body=()=>$('command-dialog-body');
   function close(){epoch++;busy=false;mode='';prior=[];if(dialog()?.open)dialog().close();if(body())body().innerHTML='';}
-  function reset(){close();dashEpoch++;inboxEpoch++;inbox=null;scopeGroup='';scopeId='';if($('notification-bell')){$('notification-bell').hidden=true;$('notification-bell').textContent='Notifications';}}
+  function reset(){close();dashEpoch++;inboxEpoch++;inbox=null;scopeGroup='';scopeId='';if($('notification-bell')){$('notification-bell').hidden=true;$('notification-bell').innerHTML=bellIcon;}}
   function show(title,html){close();$('command-dialog-title').textContent=title;body().innerHTML=html;dialog().showModal();}
   const notice=t=>{if($('command-message'))$('command-message').textContent=t;};
   const message='<p id="command-message" class="live-error" role="status"></p>';
@@ -82,14 +84,25 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
       if(!d||!Array.isArray(d.recent)||!Array.isArray(d.exam_ready))throw Error('Readiness data unavailable');
       const n=d.recent.reduce((a,r)=>a+Number(r.required_verified),0),present=d.recent.reduce((a,r)=>a+Number(r.present),0);
       const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
-      dest.innerHTML='<p class="small muted">Scope: '+esc(effective?path(effective):'All authorized elements')+'</p><div class="live-kpis">'+
-        metric('Personnel strength',d.occupied+' / '+d.capacity)+metric('Active',d.active)+metric('Vacant billets',Math.max(0,d.capacity-d.occupied))+metric('On leave',d.loa)+metric('Reserves',d.reserves)+metric('Unbilleted',d.unbilleted)+metric('Basic training',pct(d.basic_complete,d.basic_total))+metric('Verified attendance',pct(present,n))+metric('Pending reports',d.pending_reports)+(d.strike_count!=null?metric('Personnel with strikes',d.strike_count):'')+'</div>'+
+      dest.innerHTML='<p class="small muted">Scope: '+esc(effective?path(effective):'All authorized elements')+'</p>'+
+        '<div class="command-overview"><section class="command-strength"><h3>Personnel strength</h3><div class="command-large">'+esc(d.occupied)+' <small>/ '+esc(d.capacity)+' billets filled</small></div>'+
+        meter(d.occupied,d.capacity)+'<div class="command-strength-stats">'+stat('Active',d.active)+stat('Vacant',Math.max(0,d.capacity-d.occupied),'positive')+stat('Unbilleted',d.unbilleted)+stat('On leave',d.loa)+stat('Reserves',d.reserves)+'</div></section>'+
+        '<div class="command-readiness"><section><h3>Basic training</h3><div class="command-rate">'+esc(pct(d.basic_complete,d.basic_total))+'</div>'+meter(d.basic_complete,d.basic_total)+'<p class="small muted">'+esc(d.basic_complete)+' of '+esc(d.basic_total)+' complete</p></section>'+
+        '<section><h3>Verified attendance</h3><div class="command-rate">'+esc(pct(present,n))+'</div>'+meter(present,n)+'<p class="small muted">'+esc(present)+' of '+esc(n)+' verified scheduled</p></section></div></div>'+
+        '<div class="command-attention">'+stat('Pending attendance reports',d.pending_reports,d.pending_reports?'warning':'')+stat('Ready for exam',d.exam_ready.length)+(d.strike_count!=null?stat('Personnel with strikes',d.strike_count,d.strike_count?'warning':''):'')+'</div>'+
+        '<div class="command-detail-grid">'+
         panel('Recent attendance · last six operations','<div class="live-table-wrap"><table class="live-table"><thead><tr><th>Date</th><th>Required verified</th><th>Attended</th><th>Rate</th><th>Pending</th><th></th></tr></thead><tbody>'+
         (d.recent.map(r=>'<tr><td>'+esc(r.operation_date)+'</td><td>'+esc(r.required_verified)+'</td><td>'+esc(r.present)+'</td><td>'+esc(pct(r.present,r.required_verified))+'</td><td>'+esc(r.pending)+'</td><td>'+btn('Open roster','attendance','data-target="'+esc(r.id)+'"')+'</td></tr>').join('')||'<tr><td colspan="6">No recorded attendance in this scope.</td></tr>')+'</tbody></table></div><p class="small muted">Verified scheduled attendance only; excused, LOA and pending are excluded from the rate.</p>')+
-        panel('Exam readiness',d.exam_ready.length?d.exam_ready.map(p=>'<div class="live-seat"><strong>'+esc(p.number+' · '+p.name)+'</strong><span>'+esc(p.spec)+'</span>'+btn('Dossier','dossier','data-target="'+esc(p.id)+'"')+'</div>').join(''):'<p class="muted">No personnel currently meet the recorded exam prerequisites.</p>');
+        panel('Exam readiness',d.exam_ready.length?d.exam_ready.map(p=>'<div class="live-seat"><strong>'+esc(p.number+' · '+p.name)+'</strong><span>'+esc(p.spec)+'</span>'+btn('Dossier','dossier','data-target="'+esc(p.id)+'"')+'</div>').join(''):'<p class="muted">No personnel currently meet the recorded exam prerequisites.</p>')+'</div>';
     }catch(e){if(request===dashEpoch&&dest===$('command-dashboard-data'))dest.innerHTML='<p class="live-error">'+esc(e.message||'Dashboard unavailable')+'</p>';}
   }
-  function paintBell(){const b=$('notification-bell');if(!b||!snap())return;b.hidden=false;b.textContent='Notifications'+(inbox?.unread?' ('+Math.min(99,inbox.unread)+(inbox.unread>99?'+':'')+')':'');b.setAttribute('aria-label','Notifications'+(inbox?' · '+inbox.unread+' unread':''));}
+  function paintBell(){
+    const b=$('notification-bell');if(!b||!snap())return;
+    const unread=Number(inbox?.unread||0);
+    b.hidden=false;b.innerHTML=bellIcon+(unread>0?'<span class="live-bell-count">'+esc(unread>99?'99+':unread)+'</span>':'');
+    b.setAttribute('aria-label','Notifications'+(inbox?' · '+unread+' unread':''));
+    b.setAttribute('title','Notifications'+(inbox?' · '+unread+' unread':''));
+  }
   async function loadInbox(){
     if(!snap())return;const request=++inboxEpoch;paintBell();
     try{const d=await rpc('inbox',{});if(request===inboxEpoch&&snap()&&Array.isArray(d?.items)){inbox=d;paintBell();}}
