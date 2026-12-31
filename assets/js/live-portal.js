@@ -262,7 +262,7 @@
     call:async(module,action,data)=>{const result=await client.rpc(module==='recruitment'?'sob_recruitment':'sob_records',{p_action:action,p_data:data});
       if(result.error)throw Error(result.error.code==='23505'?'That record is already reserved or exists.':result.error.message||'Database request failed.');return result.data;},refresh:load});
   if(window.SOBAttendance)attendance=window.SOBAttendance({getSnapshot:()=>snapshot,content,esc,elementName,onChange:()=>calendar?.load(),rpc:async(action,data={})=>{
-    const result=await client.rpc('sob_attendance_portal',{p_action:action,p_data:data});
+    const result=action==='bulk'?await client.rpc('sob_attendance_bulk',{p_operation_id:data.operation_id,p_rows:data.rows}):await client.rpc('sob_attendance_portal',{p_action:action,p_data:data});
     if(result.error)throw Error(result.error.message||'Attendance request failed.');return result.data;}});
   if(window.SOBLiveCommand)command=window.SOBLiveCommand({getSnapshot:()=>snapshot,esc,elementName,refresh:load,
     rpc:async(action,data)=>{const result=await client.rpc('sob_command_portal',{p_action:action,p_data:data});if(result.error)throw Error(result.error.message||'Command request denied.');return result.data;},
