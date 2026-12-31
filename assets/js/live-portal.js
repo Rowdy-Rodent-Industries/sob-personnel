@@ -8,7 +8,7 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, roleViews, records, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
+  let client, editor, roleViews, records, attendance, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
   const modules=['training','assessment','awards','recruitment'];
@@ -56,7 +56,7 @@
     return '<section class="panel live-hero"><h1>Republic Command</h1><p>Verified member · Live directory</p></section>'+
       rosterSummary()+
       panel('Portal access','<p class="muted">ORBAT and Personnel now use the live database. View the organization and community personnel directory.</p><div class="actions">'+
-      '<button type="button" class="btn primary" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button></div>')+
+      '<button type="button" class="btn primary" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button><button type="button" class="btn" data-go="attendance">Submit attendance</button></div>')+
       panel('Database connection','<p>Supabase snapshot received successfully.</p><p class="small muted">Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>');
   }
   function orgNode(e,seen=new Set(),open=false) {
@@ -140,24 +140,28 @@
     const count=currentPeople().filter(p=>canManage(p)).length;
     return pageHead('Leadership dashboard','Your authorized personnel scope.')+
       '<div class="live-kpis">'+kpi('Personnel in scope',count)+kpi('Assigned scopes',isAdmin()?'All':scope.length)+'</div>'+
+      (isAdmin()||snapshot.access.brigade?panel('Sign-up compliance','<button class="btn primary" data-go="strikes">Open brigade strike register</button>'):'')+
       panel('Jurisdiction',isAdmin()?'<p>All brigade elements.</p>':scope.map(id=>'<p>'+esc(elementName(id)==='—'?'Brigade':elementName(id))+'</p>').join(''))+
       panel('Personnel in scope','<div class="toolbar"><label>Search <input class="live-search" id="live-search" value="'+esc(query)+'" placeholder="Name or number"></label>'+filters()+'</div><div id="live-personnel-results">'+personnelRows(true)+'</div>');
   }
   function render() {
     if(!snapshot) return;
     navigation.hidden=false;
-    if((page==='dashboard'&&!isLeader())||(modules.includes(page)&&!allowedModule(page)))page='home';
-    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',shops:'S-Shops',dashboard:'Leadership dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment'})[page];
-    for(const key of ['home','orbat','personnel','leaderboard','shops','dashboard',...modules])$('nav-'+key).classList.toggle('active',key===page);
+    if((page==='strikes'&&!(isAdmin()||snapshot.access.brigade))||(page==='dashboard'&&!isLeader())||(modules.includes(page)&&!allowedModule(page)))page='home';
+    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',shops:'S-Shops',dashboard:'Leadership dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment',attendance:'Attendance',strikes:'Brigade strike register'})[page];
+    for(const key of ['home','orbat','personnel','leaderboard','shops','dashboard','attendance',...modules])$('nav-'+key).classList.toggle('active',key===page);
     $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
     for(const key of modules)$('nav-'+key).hidden=!allowedModule(key);
+    $('nav-attendance').hidden=!isLeader();
+    if(page==='attendance'||page==='strikes'){records?.close();attendance?.open(page);return;}
+    attendance?.close();
     if(modules.includes(page)){records?.open(page);return;}
     records?.close();
     content.innerHTML=({home,orbat,personnel,leaderboard,shops,dashboard})[page]();
   }
   function unavailable(msg) {
     generation++;
-    editor?.close();roleViews?.close();records?.close();
+    editor?.close();roleViews?.close();records?.close();attendance?.close();
     snapshot=null;
     $('live-identity').textContent='';
     navigation.hidden=true;
@@ -198,7 +202,7 @@
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
     if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
-    if(snapshot&&(['home','orbat','personnel','leaderboard','shops'].includes(selected)||(selected==='dashboard'&&isLeader())||(modules.includes(selected)&&allowedModule(selected)))){page=selected;render();}
+    if(snapshot&&(['home','orbat','personnel','leaderboard','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(modules.includes(selected)&&allowedModule(selected)))){page=selected;render();}
   });
   document.addEventListener('input',e=>{
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
@@ -210,7 +214,7 @@
   });
   $('live-sign-out').addEventListener('click',async()=>{
     if(!client){window.location.href='./';return;}
-    generation++;editor?.close();roleViews?.close();records?.close();snapshot=null;navigation.hidden=true;
+    generation++;editor?.close();roleViews?.close();records?.close();attendance?.close();snapshot=null;navigation.hidden=true;
     $('live-identity').textContent='';
     content.innerHTML=panel('Signing out','<p>Clearing the local session…</p>');
     try {const result=await client.auth.signOut({scope:'local'});if(result.error)throw result.error;window.location.href='./';}
@@ -230,5 +234,8 @@
   if(window.SOBLiveRecords)records=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc,elementName,
     call:async(module,action,data)=>{const result=await client.rpc(module==='recruitment'?'sob_recruitment':'sob_records',{p_action:action,p_data:data});
       if(result.error)throw Error(result.error.code==='23505'?'That record is already reserved or exists.':result.error.message||'Database request failed.');return result.data;},refresh:load});
+  if(window.SOBAttendance)attendance=window.SOBAttendance({getSnapshot:()=>snapshot,content,esc,elementName,rpc:async(action,data={})=>{
+    const result=await client.rpc('sob_attendance_portal',{p_action:action,p_data:data});
+    if(result.error)throw Error(result.error.message||'Attendance request failed.');return result.data;}});
   load();
 })();

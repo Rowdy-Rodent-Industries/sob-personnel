@@ -1,0 +1,84 @@
+// Server-only GitHub Actions / existing bot adapter. No credentials in static JS.
+// Attach a Raid-Helper event ID in the portal, then poll its export.
+// Reject unknown labels, mismatched dates/guild IDs and malformed snapshots.
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+
+const snowflake = x => typeof x==='string' && /^[0-9]{17,20}$/.test(x);
+const easternDate = t => {
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(t).map(x=>[x.type,x.value]));
+  return p.year+'-'+p.month+'-'+p.day;
+};
+const valid = new Set(['Signed up','Tentative','Declined','No response']);
+const defaults = {
+  'signed up':'Signed up','sign up':'Signed up',signup:'Signed up',accepted:'Signed up',attending:'Signed up',present:'Signed up',late:'Signed up',yes:'Signed up',
+  tentative:'Tentative',maybe:'Tentative',bench:'Tentative',
+  absence:'Declined',absent:'Declined',declined:'Declined',no:'Declined','not attending':'Declined',
+  'no response':'No response'
+};
+function time(value) {
+  if(typeof value==='number'||(typeof value==='string'&&/^\d{10,13}$/.test(value))){
+    const n=Number(value);return new Date(n<1e12?n*1000:n);
+  }
+  if(typeof value==='string'&&/(Z|[+-]\d{2}:\d{2})$/.test(value))return new Date(value);
+  return new Date(NaN);
+}
+export function normalize(raw,attachment,guildId,custom={},now=new Date()) {
+  const event=raw?.event??raw;
+  const id=event?.id??event?.eventId;
+  const guild=event?.serverId??event?.guildId??event?.server_id??event?.guild_id;
+  if(!snowflake(id)||id!==attachment.event_id)throw Error('Export event ID missing or mismatched');
+  if(!snowflake(guild)||guild!==guildId)throw Error('Export guild ID missing or mismatched');
+  const start=time(event.startTime??event.start_time??event.startTimestamp??event.timestamp);
+  if(!Number.isFinite(+start)||easternDate(start)!==attachment.date)throw Error('Export operation date missing or mismatched');
+  const entries=event.signUps??event.signups??event.sign_ups;
+  if(!Array.isArray(entries)||entries.length>1500)throw Error('Invalid or incomplete RSVP export');
+  const map={...defaults};
+  for(const [k,v] of Object.entries(custom)){if(!valid.has(v))throw Error('Invalid configured RSVP status');map[k.trim().toLowerCase()]=v;}
+  const seen=new Set();
+  const rows=entries.map(s=>{
+    const discord_id=s.userId??s.user_id??s.discordId??s.discord_id??s.user?.id;
+    if(!snowflake(discord_id)||seen.has(discord_id))throw Error('Invalid or duplicate Discord identity');
+    seen.add(discord_id);
+    // Class name represents the chosen button for custom templates; explicit
+    // status takes precedence if the export provides it.
+    const label=s.status??s.className??s.class_name??s.class;
+    if(typeof label!=='string'||!Object.hasOwn(map,label.trim().toLowerCase()))throw Error('Unknown RSVP label; configure RAID_HELPER_STATUS_MAP');
+    return {discord_id,signup:map[label.trim().toLowerCase()]};
+  });
+  return {event_id:id,date:attachment.date,rows,final:easternDate(now)>attachment.date};
+}
+async function main(){
+  const url=process.env.SUPABASE_URL, key=process.env.SUPABASE_PUBLISHABLE_KEY, secret=process.env.SOB_RAIDHELPER_SYNC_SECRET, guild=process.env.RAID_HELPER_GUILD_ID;
+  if(!url||!key||!secret||!snowflake(guild))throw Error('Configure project URL, publishable key, sync secret and Discord server ID first');
+  const target=new URL(url);
+  if(target.protocol!=='https:'||!target.hostname.endsWith('.supabase.co')||target.pathname!=='/')throw Error('Invalid Supabase project URL');
+  if(!/^sb_publishable_/.test(key))throw Error('Use only the Supabase publishable key');
+  const origin=process.env.RAID_HELPER_API_ORIGIN||'https://raid-helper.xyz';
+  if(!['https://raid-helper.xyz','https://raid-helper.dev'].includes(origin))throw Error('Use an official Raid-Helper API origin');
+  const mapping=JSON.parse(process.env.RAID_HELPER_STATUS_MAP||'{}');
+  if(!mapping||Array.isArray(mapping)||typeof mapping!=='object')throw Error('Status map must be a JSON object');
+  async function rpc(action,data={}){
+    const response=await fetch(new URL('/rest/v1/rpc/sob_raidhelper_sync',target),{method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({p_secret:secret,p_action:action,p_data:data})});
+    if(!response.ok)throw Error('Database sync rejected: HTTP '+response.status);
+    return response.json();
+  }
+  const batch=await rpc('list');if(!Array.isArray(batch?.events))throw Error('Invalid attached-event list');
+  let errors=0;
+  for(const event of batch.events){
+    try{
+      if(!snowflake(event.event_id))throw Error('Invalid attachment');
+      const headers={Accept:'application/json'};
+      if(process.env.RAID_HELPER_API_KEY)headers.Authorization=process.env.RAID_HELPER_API_KEY;
+      const response=await fetch(origin+'/api/v4/events/'+event.event_id,{headers,redirect:'error',signal:AbortSignal.timeout(30000)});
+      if(!response.ok)throw Error('Raid-Helper export HTTP '+response.status);
+      const normalized=normalize(await response.json(),event,guild,mapping);
+      await rpc('ingest',normalized);
+      console.log('Imported operation '+event.date+' ('+normalized.rows.length+' responses; '+(normalized.final?'final':'current')+')');
+    }catch(e){errors++;console.error('Operation '+event.date+' skipped: '+(e instanceof Error?e.message:'unknown error'));}
+  }
+  await rpc('calculate');
+  console.log('Compliance refreshed. Attached events: '+batch.events.length+'; failures: '+errors);
+  if(errors)process.exitCode=1;
+}
+if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url))main().catch(e=>{console.error(e.message);process.exitCode=1;});

@@ -20,3 +20,7 @@
 .award-categories legend { padding:0 5px; color:var(--muted); }
 .award-categories p { margin:6px 0; font-size:13px; }
 @media(max-width:680px) { .record-table th,.record-table td { font-size:11px; padding:6px 3px; } .record-table button { font-size:11px; } }
+.att-pending { color:#ffd45e; font-weight:600; }
+#att-rows section { margin:16px 0; }
+#att-rows select { min-width:110px; max-width:220px; }
+#att-secret input { width:100%; font-family:monospace; margin-top:8px; }

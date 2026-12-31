@@ -1,0 +1,29 @@
+name: Sync Raid-Helper sign-ups
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: sob-raidhelper-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Import attached events and recalculate compliance
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+          SOB_RAIDHELPER_SYNC_SECRET: ${{ secrets.SOB_RAIDHELPER_SYNC_SECRET }}
+          RAID_HELPER_GUILD_ID: ${{ vars.RAID_HELPER_GUILD_ID }}
+          RAID_HELPER_API_KEY: ${{ secrets.RAID_HELPER_API_KEY }}
+          RAID_HELPER_API_ORIGIN: ${{ vars.RAID_HELPER_API_ORIGIN }}
+          RAID_HELPER_STATUS_MAP: ${{ vars.RAID_HELPER_STATUS_MAP }}
+        run: node integration/sync-raidhelper.mjs

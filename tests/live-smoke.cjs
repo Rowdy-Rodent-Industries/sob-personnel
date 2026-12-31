@@ -38,6 +38,8 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  const member={...snapshot,access:{administrator:false,leadership:false,scope_elements:[],scope_roots:[]},personnel:snapshot.personnel.filter(p=>p.status!=='Retired')};
  b=await boot({data:member});
  assert.equal(b.get('nav-dashboard').hidden,true);
+ assert.equal(b.get('nav-attendance').hidden,true);
+ assert.match(b.get('live-content').innerHTML,/Submit attendance/);
  assert.equal(b.get('nav-roles').hidden,true);
  b.go('personnel');
  assert.doesNotMatch(b.get('live-content').innerHTML,/Add personnel|data-action="edit-person"|Archived personnel/);
