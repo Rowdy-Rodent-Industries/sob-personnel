@@ -56,3 +56,11 @@
 @media(max-width:600px) { .personnel-fields { grid-template-columns:1fr; } }
 @media(max-width:800px) { .live-sidebar nav { flex-wrap:wrap; } }
 .live-table td .btn { margin:2px 3px 2px 0; }
+.command-membership { border-bottom:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:center; }
+.personnel-dialog .command-check { flex-direction:row;align-items:center;color:var(--text); }
+.personnel-dialog .command-check input { width:auto; }
+.command-notifications { display:grid;gap:8px; }
+.command-notification.btn { display:grid;gap:5px;text-align:left;white-space:normal;padding:12px; }
+.command-notification.unread { border-left:3px solid #60d9ed;background:var(--panel2,#173248); }
+@media(max-width:600px) { .command-membership { grid-template-columns:1fr; } }
+
