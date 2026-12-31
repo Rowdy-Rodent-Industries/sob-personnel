@@ -73,11 +73,11 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
    const t=search.toLowerCase().trim(),data=detail.rows.filter(r=>[r.name,r.number,r.original_label,labelElement(r.actual_element),r.attendance,r.signup].join(' ').toLowerCase().includes(t));
    const rowGroup=r=>detail.day_elements.includes(r.actual_element)?r.actual_element:detail.day_elements.includes(r.original_element)?r.original_element:'';
    const groups=[...new Set(data.map(rowGroup))];
-   return groups.map(group=>'<section><h3>'+esc(group?labelElement(group):'Imported guests · unassigned')+'</h3><table class="record-table"><thead><tr><th>Personnel</th><th>Roster</th><th>RSVP</th><th>Attendance</th><th>Actual element</th><th></th></tr></thead><tbody>'+
+   return '<div class="actions"><button class="btn primary" data-att-action="bulk-save">Save all attendance changes</button><span class="muted small">Edit the roster below, then save all changes together.</span></div>'+groups.map(group=>'<section><h3>'+esc(group?labelElement(group):'Imported guests · unassigned')+'</h3><table class="record-table"><thead><tr><th>Personnel</th><th>Roster</th><th>RSVP</th><th>Attendance</th><th>Actual element</th><th></th></tr></thead><tbody>'+
      data.filter(r=>rowGroup(r)===group).map(r=>'<tr><td>'+esc(r.number+' · '+r.name)+'</td><td>'+esc(r.scheduled?'Scheduled · '+(r.billet||''):'Guest / walk-in')+'</td><td>'+esc(r.signup)+'</td><td><span class="'+(r.attendance==='Pending'?'att-pending':'')+'">'+(r.attendance==='Pending'?'⚠ ':'')+esc(r.attendance)+'</span>'+
      (r.can_edit&&!detail.cancelled&&detail.date<=localDate()?select('att-status-'+r.personnel_id,[{id:'',name:'Select result'},...stateOptions],r.attendance==='Pending'?'':r.attendance):'')+'</td>'+
      '<td>'+ (r.can_edit&&!detail.cancelled&&detail.date<=localDate()?select('att-element-'+r.personnel_id,elementOptions(true),r.actual_element||''):esc(labelElement(r.actual_element)))+'</td>'+
-     '<td>'+(r.can_edit&&!detail.cancelled&&detail.date<=localDate()?'<button class="btn" data-att-action="official" data-id="'+esc(r.personnel_id)+'">Save</button>':'')+'</td></tr>').join('')+'</tbody></table></section>').join('')||'<p class="muted">No records in your scope.</p>';
+     '<td></td></tr>').join('')+'</tbody></table></section>').join('')||'<p class="muted">No records in your scope.</p>';
  }
  function reports(){
    return panel('Attendance reports',detail.reports.map(r=>'<div class="record-person"><strong>'+esc(r.name)+'</strong><p>'+esc(labelElement(r.actual_element))+' · '+esc(r.attendance)+' · '+esc(r.state)+'</p>'+
@@ -149,7 +149,7 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
      return;
    }
    if(a==='cancel'){if(window.confirm(detail.cancelled?'Reopen this operation?':'Mark this operation cancelled? RSVPs will not count for this date.'))write('cancel',{cancelled:!detail.cancelled});return;}
-   if(a==='official'){const id=b.dataset.id;write('official',{personnel_id:id,actual_element:$('att-element-'+id).value,attendance:$('att-status-'+id).value});}
+   if(a==='bulk-save'){const entries=detail.rows.filter(r=>r.can_edit&&!detail.cancelled&&detail.date<=localDate()).map(r=>({personnel_id:r.personnel_id,actual_element:$('att-element-'+r.personnel_id)?.value,attendance:$('att-status-'+r.personnel_id)?.value})).filter(r=>r.attendance&&r.actual_element);if(!entries.length){message('Choose an attendance status and actual element for at least one member.');return;}write('bulk',{rows:entries});}
    if(a==='accept-report'||a==='deny-report')write('review',{report_id:b.dataset.id,accept:a==='accept-report'});
  });
  document.addEventListener('submit',e=>{
