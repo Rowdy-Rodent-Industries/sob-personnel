@@ -67,11 +67,11 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
   }
   function renderRoles(){
     const s=snapshot(),roots=s.elements.filter(e=>!e.parent_id||rootFor(e.id)===e.id);
-    body().innerHTML='<form id="role-grant-form"><div class="personnel-fields"><label>Member'+select('grant-person',[blank('Select linked member'),...roleData.linked.map(p=>({id:p.personnel_id,name:p.name+' · '+p.number}))])+'</label>'+
-      '<label>Role'+select('grant-role',[{id:'leadership',name:'Leadership'},{id:'trainer',name:'Trainer'},{id:'recruiter',name:'Recruiter'},{id:'administrator',name:'Administrator'}],'leadership')+'</label>'+
-      '<label id="grant-group-label">Company / HQ'+select('grant-group',[blank('Select group'),...roots.map(e=>({id:e.id,name:e.name}))])+'</label>'+
-      '<label id="grant-scope-label">Leadership scope'+select('grant-scope',[blank('Select scope')])+'</label></div>'+
-      '<button class="btn primary" type="submit">Grant role</button></form><p id="role-message" role="status" class="live-error"></p>'+
+    body().innerHTML='<p class="muted small">Choose a member, permission preset and (for leadership) the element they manage. Existing permissions are listed below for quick removal.</p><form id="role-grant-form"><div class="personnel-fields"><label>Member'+select('grant-person',[blank('Select linked member'),...roleData.linked.map(p=>({id:p.personnel_id,name:p.name+' · '+p.number}))])+'</label>'+
+      '<label>Permission preset'+select('grant-role',[{id:'leadership',name:'Element leadership — manage assigned personnel and attendance'},{id:'trainer',name:'Trainer — training records'},{id:'recruiter',name:'Recruiter — applications'},{id:'administrator',name:'Administrator — full system access'}],'leadership')+'</label>'+
+      '<label id="grant-group-label">Organization group'+select('grant-group',[blank('Select group'),...roots.map(e=>({id:e.id,name:e.name}))])+'</label>'+
+      '<label id="grant-scope-label">Manage this element and its sub-elements'+select('grant-scope',[blank('Select scope')])+'</label></div>'+
+      '<button class="btn primary" type="submit">Save permission</button></form><p id="role-message" role="status" class="live-error"></p>'+
       panel('Active role grants',list(roleData.grants,g=>'<div class="live-seat"><div><strong>'+esc(g.name||'Unlinked administrator')+'</strong><p class="small muted">'+esc(g.role_id)+(g.scope_element_id?' · '+esc(elementName(g.scope_element_id)==='—'?'Brigade':elementName(g.scope_element_id)):' · Brigade-wide')+'</p></div><button class="btn" data-role-action="revoke" data-grant="'+esc(g.id)+'">Revoke</button></div>'));
   }
   async function write(action,data){
