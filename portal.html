@@ -5,13 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src https://eszqaaonqtlqsohzscwx.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <meta name="description" content="SOB Personnel Management — live administrator directory">
+  <meta name="description" content="SOB Personnel Management — live community personnel portal">
   <title>SOB | Republic Command</title>
   <link rel="stylesheet" href="assets/css/style.css">
   <link rel="stylesheet" href="assets/css/live-portal.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" defer></script>
   <script src="assets/js/supabase-config.js" defer></script>
   <script src="assets/js/personnel-editor.js" defer></script>
+  <script src="assets/js/role-views.js" defer></script>
   <script src="assets/js/live-portal.js" defer></script>
 </head>
 <body>
@@ -19,12 +20,16 @@
     <aside class="live-sidebar">
       <div class="brand"><div class="mark">SOB</div><div><strong>REPUBLIC</strong><small>COMMAND PORTAL</small></div></div>
       <nav class="navgroup" aria-label="Live portal navigation" id="live-navigation" hidden>
-        <h4>Personnel management</h4>
+        <h4>Community</h4>
         <button class="navitem active" id="nav-home" data-page="home">Home</button>
         <button class="navitem" id="nav-orbat" data-page="orbat">ORBAT</button>
         <button class="navitem" id="nav-personnel" data-page="personnel">Personnel</button>
+        <button class="navitem" id="nav-leaderboard" data-page="leaderboard">Leaderboard</button>
+        <button class="navitem" id="nav-shops" data-page="shops">S-Shops</button>
+        <button class="navitem" id="nav-dashboard" data-page="dashboard" hidden>Leadership dashboard</button>
+        <button class="navitem" id="nav-roles" data-action="roles" hidden>Administration</button>
       </nav>
-      <div class="sidebottom">● Live database preview<br>Administrator access</div>
+      <div class="sidebottom">● Live database preview<br>Verified member access</div>
     </aside>
     <main class="live-main">
       <header class="topbar">
@@ -37,6 +42,10 @@
   <dialog id="personnel-dialog" class="personnel-dialog">
     <div class="panelheader"><h2 id="personnel-dialog-title">Personnel</h2><button type="button" class="btn" data-person-action="close">Close</button></div>
     <div id="personnel-dialog-body"></div>
+  </dialog>
+  <dialog id="role-dialog" class="personnel-dialog">
+    <div class="panelheader"><h2 id="role-dialog-title">Personnel</h2><button type="button" class="btn" data-role-action="close">Close</button></div>
+    <div id="role-dialog-body"></div>
   </dialog>
 </body>
 </html>

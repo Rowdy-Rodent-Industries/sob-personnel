@@ -75,6 +75,10 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   b=await boot({session:{},user,context:{state:'Administrator',roles:[{name:'Administrator',id:'administrator',scope_element_id:null}]}});
   assert.equal(b.get('auth-access').textContent,'Administrator');
   assert.equal(b.get('live-portal-link').hidden,false);
+  b=await boot({session:{},user,context:{state:'Member',roles:[{name:'Member',id:'member',scope_element_id:null}]}});
+  assert.equal(b.get('live-portal-link').hidden,false);
+  b=await boot({session:{},user,context:{state:'Returning',roles:[]}});
+  assert.equal(b.get('live-portal-link').hidden,true);
   b=await boot({session:{},user,contextError:{message:'missing migration'}});
   assert.equal(b.get('auth-access').textContent,'Access not verified');
   assert.equal(b.get('auth-status').dataset.kind,'');

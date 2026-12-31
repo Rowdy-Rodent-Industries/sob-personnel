@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..');
 const source=fs.readFileSync(path.join(root,'assets/js/live-portal.js'),'utf8');
 const portal=fs.readFileSync(path.join(root,'portal.html'),'utf8');
 const ready=()=>new Promise(resolve=>setImmediate(resolve));
-const snapshot={elements:[{id:'sob',name:'SOB',kind:'brigade'},{id:'arca',parent_id:'sob',name:'Arca',kind:'company'},{id:'alpha',parent_id:'arca',name:'Alpha',kind:'platoon',callsign:'Alor'}],billet_slots:[{id:'s1',element_id:'alpha',title:'CO',seat_number:1},{id:'s2',element_id:'alpha',title:'XO',seat_number:1}],personnel:[{id:'p1',name:'<test>',personnel_number:'0001',rank:'Recruit',status:'Active',billet_slot_id:'s1'},{id:'p2',name:'Retired Test',personnel_number:'0002',rank:'Trooper',status:'Retired'}],read_at:'2026-12-30T12:00:00Z'};
+const snapshot={access:{administrator:true,leadership:false,scope_roots:[],scope_elements:[]},elements:[{id:'sob',name:'SOB',kind:'brigade'},{id:'arca',parent_id:'sob',name:'Arca',kind:'company'},{id:'alpha',parent_id:'arca',name:'Alpha',kind:'platoon',callsign:'Alor'}],billet_slots:[{id:'s1',element_id:'alpha',title:'CO',seat_number:1},{id:'s2',element_id:'alpha',title:'XO',seat_number:1}],personnel:[{id:'p1',name:'<test>',personnel_number:'0001',rank:'Recruit',status:'Active',billet_slot_id:'s1'},{id:'p2',name:'Retired Test',personnel_number:'0002',rank:'Trooper',status:'Retired'}],read_at:'2026-12-30T12:00:00Z'};
 async function boot({user={identities:[{provider:'discord'}]},data=snapshot,error=null,pending=null}={}){
  const nodes=new Map(),events={},calls=[];
  const get=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,innerHTML:'',textContent:'',classList:{toggle(){}},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
@@ -18,7 +18,7 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
 (async()=>{
  assert.doesNotMatch(portal,/assets\/js\/(?:app|data|events)\.js/);
  let b=await boot();
- assert.deepEqual(b.calls,['sob_get_admin_directory']);
+ assert.deepEqual(b.calls,['sob_role_portal']);
  assert.equal(b.get('live-navigation').hidden,false);
  assert.match(b.get('live-content').innerHTML,/Supabase snapshot received successfully/);
  b.go('orbat');
@@ -35,6 +35,22 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  b.signOutEvent();
  assert.equal(b.get('live-navigation').hidden,true);
  assert.doesNotMatch(b.get('live-content').innerHTML,/0001|0002/);
+ const member={...snapshot,access:{administrator:false,leadership:false,scope_elements:[],scope_roots:[]},personnel:snapshot.personnel.filter(p=>p.status!=='Retired')};
+ b=await boot({data:member});
+ assert.equal(b.get('nav-dashboard').hidden,true);
+ assert.equal(b.get('nav-roles').hidden,true);
+ b.go('personnel');
+ assert.doesNotMatch(b.get('live-content').innerHTML,/Add personnel|data-action="edit-person"|Archived personnel/);
+ assert.match(b.get('live-content').innerHTML,/Dossier/);
+ b.go('leaderboard');assert.match(b.get('live-content').innerHTML,/No operation statistics recorded/);
+ b.go('shops');assert.match(b.get('live-content').innerHTML,/S-Shops/);
+ const lead={...member,access:{administrator:false,leadership:true,scope_elements:['alpha'],scope_roots:['alpha']},personnel:[{...member.personnel[0],can_manage:true},{id:'outside',name:'Out of scope',status:'Active',personnel_number:'4444',rank:'Trooper',can_manage:false}]};
+ b=await boot({data:lead});
+ assert.equal(b.get('nav-dashboard').hidden,false);
+ assert.equal(b.get('nav-roles').hidden,true);
+ b.go('dashboard');assert.match(b.get('live-content').innerHTML,/0001/);assert.doesNotMatch(b.get('live-content').innerHTML,/4444/);
+ b.go('personnel');assert.match(b.get('live-content').innerHTML,/4444/);
+ assert.equal((b.get('live-content').innerHTML.match(/data-action="edit-person"/g)||[]).length,1);
  b=await boot({error:{message:'denied'}});
  assert.equal(b.get('live-navigation').hidden,true);
  assert.match(b.get('live-content').innerHTML,/No live data was loaded/);

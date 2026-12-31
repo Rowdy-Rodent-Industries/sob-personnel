@@ -1,14 +1,17 @@
 'use strict';
 
 // First live portal slice. This file never loads the fictional database.
-// Every snapshot is requested through the administrator-checked server RPC.
+// Every snapshot is requested through the role-checked server RPC.
 (() => {
   const $ = id => document.getElementById(id);
   const config = window.SOB_SUPABASE_CONFIG;
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', generation = 0;
+  let client, editor, roleViews, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
+  const isAdmin=()=>snapshot?.access?.administrator===true;
+  const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
+  const canManage=p=>isAdmin()||p?.can_manage===true;
   const archived = p => ['Discharged','Retired'].includes(p.status);
   const current = p => !archived(p);
   const btn = (text,action) => '<button type="button" class="btn" data-action="'+esc(action)+'">'+esc(text)+'</button>';
@@ -48,9 +51,9 @@
     return '<div class="pagehead"><div><h1>'+esc(title)+'</h1><p class="muted">'+esc(desc)+'</p></div>'+btn('Refresh database','refresh')+'</div>';
   }
   function home() {
-    return '<section class="panel live-hero"><h1>Republic Command</h1><p>Administrator · Live Supabase directory</p></section>'+
+    return '<section class="panel live-hero"><h1>Republic Command</h1><p>Verified member · Live directory</p></section>'+
       rosterSummary()+
-      panel('Portal access','<p class="muted">ORBAT and Personnel now use the live database. Administrators can create and edit personnel records. No demo personnel were imported.</p><div class="actions">'+
+      panel('Portal access','<p class="muted">ORBAT and Personnel now use the live database. View the organization and community personnel directory.</p><div class="actions">'+
       '<button type="button" class="btn primary" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button></div>')+
       panel('Database connection','<p>Supabase snapshot received successfully.</p><p class="small muted">Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>');
   }
@@ -79,32 +82,77 @@
       panel('Unbilleted and reserves','<div class="live-org-grid">'+['Unbilleted','Reserves'].map(label=>'<div><h3>'+label+'</h3>'+
         (currentPeople().filter(p=>assignment(p)===label).map(p=>'<div class="live-seat">'+esc(p.name)+'<small>'+esc(p.rank)+'</small></div>').join('')||'<p class="muted small">No personnel</p>')+'</div>').join('')+'</div>');
   }
-  function personnelRows() {
+  function belongsTo(id,ancestor) {
+    const seen=new Set();
+    for(let e=element(id);e&&!seen.has(e.id);e=element(e.parent_id)){if(e.id===ancestor)return true;seen.add(e.id);}
+    return false;
+  }
+  function filterOptions(items,value) {
+    return items.map(i=>'<option value="'+esc(i.id)+'"'+(value===i.id?' selected':'')+'>'+esc(i.name)+'</option>').join('');
+  }
+  function filterGroups() {
+    const root=snapshot.elements.find(e=>e.kind==='brigade');
+    return [{id:'',name:'All groups'},{id:'unbilleted',name:'Unbilleted / reserves'},...snapshot.elements.filter(e=>e.parent_id===root?.id)];
+  }
+  function filterElements() {
+    return [{id:'',name:'All elements'},...snapshot.elements.filter(e=>groupFilter&&belongsTo(e.id,groupFilter)).map(e=>({id:e.id,name:elementName(e.id)}))];
+  }
+  function filters() {
+    return '<label>Company / HQ <select id="filter-group">'+filterOptions(filterGroups(),groupFilter)+'</select></label><label>Element <select id="filter-element">'+filterOptions(filterElements(),elementFilter)+'</select></label>';
+  }
+  function passesFilter(p) {
+    const e=personSlot(p)?.element_id;
+    return (!groupFilter||(groupFilter==='unbilleted'?!e:belongsTo(e,groupFilter)))&&(!elementFilter||belongsTo(e,elementFilter));
+  }
+  function personnelRows(scoped=false) {
     const term=query.toLowerCase().trim();
-    const list=snapshot.personnel.filter(p=>(statusFilter==='All personnel'||(statusFilter==='Archived personnel'?archived(p):current(p))) &&
+    const list=snapshot.personnel.filter(p=>(!scoped||canManage(p))&&passesFilter(p)&&(statusFilter==='All personnel'||(statusFilter==='Archived personnel'?archived(p):current(p))) &&
       [p.personnel_number,p.name,p.rank,p.status,assignment(p),p.specialization].join(' ').toLowerCase().includes(term));
     return '<p class="small muted">'+list.length+' records</p><div class="live-table-wrap"><table class="live-table"><thead><tr>'+
-      ['Personnel ID','Name','Rank','Assignment','Billet','Status','Joined','Manage'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
+      ['Personnel ID','Name','Rank','Assignment','Billet','Status','Joined','Actions'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
       (list.length?list.map(p=>'<tr><td>'+esc(p.personnel_number)+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.rank)+'</td><td>'+esc(assignment(p))+'</td><td>'+
-      esc(personSlot(p)?.title||'—')+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button></td></tr>').join(''):
+      esc(personSlot(p)?.title||'—')+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="dossier" data-id="'+esc(p.id)+'">Dossier</button>'+ (canManage(p)?'<button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button>':'')+'</td></tr>').join(''):
       '<tr><td colspan="8" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
   }
   function personnel() {
-    return pageHead('Personnel','Manage live personnel records.')+
-      panel('Personnel directory','<div class="toolbar"><button type="button" class="btn primary" data-action="add-person">Add personnel</button><label>Search <input class="live-search" id="live-search" type="search" placeholder="Name, number, rank…" value="'+esc(query)+'"></label>'+
-      '<label>Show <select id="live-status-filter">'+['Current personnel','Archived personnel','All personnel'].map(s=>'<option'+(s===statusFilter?' selected':'')+'>'+s+'</option>').join('')+'</select></label></div>'+
+    return pageHead('Personnel','Community personnel directory.')+
+      panel('Personnel directory','<div class="toolbar">'+(isAdmin()?'<button type="button" class="btn primary" data-action="add-person">Add personnel</button>':'')+'<label>Search <input class="live-search" id="live-search" type="search" placeholder="Name, number, rank…" value="'+esc(query)+'"></label>'+filters()+
+      (isAdmin()?'<label>Show <select id="live-status-filter">'+['Current personnel','Archived personnel','All personnel'].map(s=>'<option'+(s===statusFilter?' selected':'')+'>'+s+'</option>').join('')+'</select></label>':'')+'</div>'+
       '<div id="live-personnel-results">'+personnelRows()+'</div>');
+  }
+  function leaderboard() {
+    const scores=[...(snapshot.scores||[])].sort((a,b)=>b.enemy_eliminations-a.enemy_eliminations||b.vehicle_kills-a.vehicle_kills||b.medical_revives-a.medical_revives);
+    return pageHead('Leaderboard','Recorded operation statistics.')+panel('Operation totals','<div class="live-table-wrap"><table class="live-table"><thead><tr><th>Name</th><th>Enemy eliminations</th><th>Vehicle kills</th><th>Medical revives</th></tr></thead><tbody>'+
+      (scores.length?scores.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.enemy_eliminations)+'</td><td>'+esc(s.vehicle_kills)+'</td><td>'+esc(s.medical_revives)+'</td></tr>').join(''):'<tr><td colspan="4">No operation statistics recorded.</td></tr>')+'</tbody></table></div>');
+  }
+  function shops() {
+    return pageHead('S-Shops','Teams and assigned members.')+'<div class="live-org-grid">'+(snapshot.shops||[]).map(shop=>{
+      const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id);
+      const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
+      const group=(id,name)=>'<h3>'+esc(name)+'</h3>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat">'+esc(p.name)+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
+      return panel(shop.id+' · '+shop.name,teams.map(t=>group(t.id,t.name)).join('')+group(null,teams.length?'Unassigned team':'Members'));
+    }).join('')+'</div>';
+  }
+  function dashboard() {
+    const scope=snapshot.access.scope_roots||[];
+    const count=currentPeople().filter(p=>canManage(p)).length;
+    return pageHead('Leadership dashboard','Your authorized personnel scope.')+
+      '<div class="live-kpis">'+kpi('Personnel in scope',count)+kpi('Assigned scopes',isAdmin()?'All':scope.length)+'</div>'+
+      panel('Jurisdiction',isAdmin()?'<p>All brigade elements.</p>':scope.map(id=>'<p>'+esc(elementName(id)==='—'?'Brigade':elementName(id))+'</p>').join(''))+
+      panel('Personnel in scope','<div class="toolbar"><label>Search <input class="live-search" id="live-search" value="'+esc(query)+'" placeholder="Name or number"></label>'+filters()+'</div><div id="live-personnel-results">'+personnelRows(true)+'</div>');
   }
   function render() {
     if(!snapshot) return;
     navigation.hidden=false;
-    $('live-page-name').textContent=page==='orbat'?'ORBAT':page==='personnel'?'Personnel':'Home';
-    for (const key of ['home','orbat','personnel']) $('nav-'+key).classList.toggle('active',key===page);
-    content.innerHTML=({home,orbat,personnel})[page]();
+    if(page==='dashboard'&&!isLeader())page='home';
+    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',shops:'S-Shops',dashboard:'Leadership dashboard'})[page];
+    for(const key of ['home','orbat','personnel','leaderboard','shops','dashboard'])$('nav-'+key).classList.toggle('active',key===page);
+    $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
+    content.innerHTML=({home,orbat,personnel,leaderboard,shops,dashboard})[page]();
   }
   function unavailable(msg) {
     generation++;
-    editor?.close();
+    editor?.close();roleViews?.close();
     snapshot=null;
     $('live-identity').textContent='';
     navigation.hidden=true;
@@ -122,13 +170,14 @@
       if(verified.error||!verified.data?.user?.identities?.some(i=>i.provider==='discord')){
         unavailable('Sign in with Discord before opening the live portal.');return;
       }
-      const result=await client.rpc('sob_get_admin_directory');
+      const result=await client.rpc('sob_role_portal',{p_action:'snapshot',p_data:{}});
       if(request!==generation)return;
-      if(result.error||!Array.isArray(result.data?.elements)||!Array.isArray(result.data?.billet_slots)||!Array.isArray(result.data?.personnel)){
-        unavailable('Administrator access or migration 003 could not be verified. No live data was loaded.');return;
+      if(result.error||!result.data?.access||!Array.isArray(result.data?.elements)||!Array.isArray(result.data?.billet_slots)||!Array.isArray(result.data?.personnel)){
+        unavailable('Member access or migration 005 could not be verified. No live data was loaded.');return;
       }
       snapshot=result.data;
-      $('live-identity').textContent='Administrator · Live';
+      if(!isAdmin())statusFilter='Current personnel';
+      $('live-identity').textContent=isAdmin()?'Administrator':isLeader()?'Leadership':'Member';
       render();
     } catch {
       if(request!==generation)return;
@@ -139,20 +188,24 @@
     const target=e.target.closest('[data-page],[data-go],[data-action]');
     if(!target)return;
     if(target.dataset.action==='refresh'){load();return;}
-    if(snapshot&&target.dataset.action==='add-person'){editor?.open();return;}
-    if(snapshot&&target.dataset.action==='edit-person'){editor?.open(target.dataset.id);return;}
+    if(snapshot&&target.dataset.action==='add-person'&&isAdmin()){editor?.open();return;}
+    if(snapshot&&target.dataset.action==='roles'&&isAdmin()){roleViews?.roles();return;}
+    if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
+    if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
-    if(snapshot&&['home','orbat','personnel'].includes(selected)){page=selected;render();}
+    if(snapshot&&(['home','orbat','personnel','leaderboard','shops'].includes(selected)||(selected==='dashboard'&&isLeader()))){page=selected;render();}
   });
   document.addEventListener('input',e=>{
-    if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows();}
+    if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
   });
   document.addEventListener('change',e=>{
-    if(snapshot&&e.target.id==='live-status-filter'){statusFilter=e.target.value;$('live-personnel-results').innerHTML=personnelRows();}
+    if(snapshot&&e.target.id==='filter-group'){groupFilter=e.target.value;elementFilter='';$('filter-element').innerHTML=filterOptions(filterElements(),'');$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
+    if(snapshot&&e.target.id==='filter-element'){elementFilter=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
+    if(snapshot&&e.target.id==='live-status-filter'){statusFilter=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
   });
   $('live-sign-out').addEventListener('click',async()=>{
     if(!client){window.location.href='./';return;}
-    generation++;editor?.close();snapshot=null;navigation.hidden=true;
+    generation++;editor?.close();roleViews?.close();snapshot=null;navigation.hidden=true;
     $('live-identity').textContent='';
     content.innerHTML=panel('Signing out','<p>Clearing the local session…</p>');
     try {const result=await client.auth.signOut({scope:'local'});if(result.error)throw result.error;window.location.href='./';}
@@ -168,5 +221,6 @@
     rpc:async(action,data)=>{const result=await client.rpc('sob_manage_personnel',{p_action:action,p_data:data});
       if(result.error){const code=result.error.code;throw Error(code==='42883'||code==='PGRST202'?'Personnel management migration 004 is not installed.':code==='23505'?'Name, number, account or billet is already in use.':code==='42501'?'Administrator access required.':result.error.message||'Database request failed.');}return result.data;},
     onSaved:async()=>{page='personnel';await load();}});
+  if(window.SOBRoleViews)roleViews=window.SOBRoleViews({getSnapshot:()=>snapshot,esc,elementName,rpc:async(action,data)=>{const result=await client.rpc('sob_role_portal',{p_action:action,p_data:data});if(result.error)throw Error(result.error.message||'Request denied.');return result.data;},refresh:load});
   load();
 })();

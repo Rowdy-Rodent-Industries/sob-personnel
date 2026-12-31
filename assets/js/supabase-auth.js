@@ -35,9 +35,10 @@
     byId('auth-name').textContent = meta.full_name || meta.name || meta.preferred_username || 'Discord user';
     byId('auth-access').textContent = context?.state || 'Access not verified';
     const isAdmin=context?.state==='Administrator' && context.roles?.some(r=>r.id==='administrator' && r.scope_element_id===null);
-    byId('live-portal-link').hidden=!isAdmin;
+    const canOpen=isAdmin || context?.state==='Member';
+    byId('live-portal-link').hidden=!canOpen;
     byId('auth-access-detail').textContent = context
-      ? isAdmin ? 'Your account is verified. Open the personnel portal.' : 'Your account is verified. Access is not yet available.'
+      ? canOpen ? 'Your account is verified. Open the personnel portal.' : 'Your account is verified. Access is not yet available.'
       : 'Discord sign-in succeeded, but portal access could not be verified. Contact an administrator.';
     userPanel.hidden = false;
     signIn.hidden = true;

@@ -54,3 +54,5 @@
 .history-row span { margin-left:12px; color:var(--muted); font-size:12px; }
 .history-row p { margin:5px 0 0; overflow-wrap:anywhere; }
 @media(max-width:600px) { .personnel-fields { grid-template-columns:1fr; } }
+@media(max-width:800px) { .live-sidebar nav { flex-wrap:wrap; } }
+.live-table td .btn { margin:2px 3px 2px 0; }
