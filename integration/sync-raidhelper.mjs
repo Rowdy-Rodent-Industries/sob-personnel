@@ -3,6 +3,7 @@
 // Reject unknown labels, mismatched dates/guild IDs and malformed snapshots.
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {discover} from './discover-raidhelper.mjs';
 
 const snowflake = x => typeof x==='string' && /^[0-9]{17,20}$/.test(x);
 const easternDate = t => {
@@ -114,16 +115,28 @@ async function main(){
     if(!response.ok)throw Error('Database sync rejected: HTTP '+response.status);
     return response.json();
   }
-  const batch=await rpc('list');if(!Array.isArray(batch?.events))throw Error('Invalid attached-event list');
+  const fetchDetail=async event=>{
+    if(!snowflake(event.event_id))throw Error('Invalid attachment');
+    const headers={Accept:'application/json'};
+    if(process.env.RAID_HELPER_API_KEY)headers.Authorization=process.env.RAID_HELPER_API_KEY;
+    const response=await fetch(origin+'/api/v4/events/'+event.event_id,{headers,redirect:'error',signal:AbortSignal.timeout(30000)});
+    if(!response.ok)throw Error('Raid-Helper export HTTP '+response.status);
+    return response.json();
+  };
   let errors=0;
+  try{
+    await discover({origin,guild,key:process.env.RAID_HELPER_API_KEY,templates:process.env.RAID_HELPER_OPERATION_TEMPLATES,mode:process.env.RAID_HELPER_DISCOVERY_MODE,
+      rpc,validateDetail:async attachment=>{
+        const raw=await fetchDetail(attachment),event=raw?.event??raw;
+        if(event.templateId!==attachment.template_id||+time(event.startTime??event.start_time)!==+new Date(attachment.starts_at))throw Error('Discovered event template or start changed');
+        normalize(raw,attachment,guild,mapping);
+      }});
+  }catch(e){errors++;console.error('Discovery skipped: '+(e instanceof Error?e.message:'unknown error')+'. Existing attached-event import continues.');}
+  const batch=await rpc('list');if(!Array.isArray(batch?.events))throw Error('Invalid attached-event list');
   for(const event of batch.events){
     try{
-      if(!snowflake(event.event_id))throw Error('Invalid attachment');
-      const headers={Accept:'application/json'};
-      if(process.env.RAID_HELPER_API_KEY)headers.Authorization=process.env.RAID_HELPER_API_KEY;
-      const response=await fetch(origin+'/api/v4/events/'+event.event_id,{headers,redirect:'error',signal:AbortSignal.timeout(30000)});
-      if(!response.ok)throw Error('Raid-Helper export HTTP '+response.status);
-      const normalized=normalize(await response.json(),event,guild,mapping);
+      const raw=await fetchDetail(event);
+      const normalized=normalize(raw,event,guild,mapping);
       await rpc('ingest',normalized);
       console.log('Imported operation '+event.date+' ('+normalized.rows.length+' responses; '+(normalized.final?'final':'current')+')');
     }catch(e){errors++;console.error('Operation '+event.date+' skipped: '+(e instanceof Error?e.message:'unknown error'));}
