@@ -38,3 +38,19 @@
   .live-main .content { padding:16px; }
   .live-org-grid { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Administrator personnel editor */
+.personnel-dialog { background:var(--panel,#122431); color:var(--text,#e1f0f8); border:1px solid var(--line,#344c5a); border-radius:8px; padding:22px; width:min(820px,calc(100% - 32px)); max-height:90vh; overflow:auto; }
+.personnel-dialog::backdrop { background:#05101bd9; }
+.personnel-dialog .panelheader { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+.personnel-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; border:0; padding:0; margin:0 0 15px; }
+.personnel-dialog label { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--muted); }
+.personnel-dialog input,.personnel-dialog select,.personnel-dialog textarea { width:100%; min-width:0; }
+.personnel-private { border-top:1px solid var(--line); margin-top:20px; padding-top:15px; }
+.personnel-private h3 { margin-bottom:10px; }
+.personnel-private .actions { margin-top:10px; flex-wrap:wrap; }
+.personnel-private .actions select { width:auto; }
+.history-row { padding:10px 0; border-bottom:1px solid var(--line); }
+.history-row span { margin-left:12px; color:var(--muted); font-size:12px; }
+.history-row p { margin:5px 0 0; overflow-wrap:anywhere; }
+@media(max-width:600px) { .personnel-fields { grid-template-columns:1fr; } }

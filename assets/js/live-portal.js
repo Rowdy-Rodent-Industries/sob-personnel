@@ -8,7 +8,7 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', generation = 0;
+  let client, editor, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', generation = 0;
   const archived = p => ['Discharged','Retired'].includes(p.status);
   const current = p => !archived(p);
   const btn = (text,action) => '<button type="button" class="btn" data-action="'+esc(action)+'">'+esc(text)+'</button>';
@@ -50,7 +50,7 @@
   function home() {
     return '<section class="panel live-hero"><h1>Republic Command</h1><p>Administrator · Live Supabase directory</p></section>'+
       rosterSummary()+
-      panel('Portal access','<p class="muted">ORBAT and Personnel now use the live database. This is a read-only validation step; no demo personnel were imported.</p><div class="actions">'+
+      panel('Portal access','<p class="muted">ORBAT and Personnel now use the live database. Administrators can create and edit personnel records. No demo personnel were imported.</p><div class="actions">'+
       '<button type="button" class="btn primary" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button></div>')+
       panel('Database connection','<p>Supabase snapshot received successfully.</p><p class="small muted">Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>');
   }
@@ -84,14 +84,14 @@
     const list=snapshot.personnel.filter(p=>(statusFilter==='All personnel'||(statusFilter==='Archived personnel'?archived(p):current(p))) &&
       [p.personnel_number,p.name,p.rank,p.status,assignment(p),p.specialization].join(' ').toLowerCase().includes(term));
     return '<p class="small muted">'+list.length+' records</p><div class="live-table-wrap"><table class="live-table"><thead><tr>'+
-      ['Personnel ID','Name','Rank','Assignment','Billet','Status','Joined'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
+      ['Personnel ID','Name','Rank','Assignment','Billet','Status','Joined','Manage'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
       (list.length?list.map(p=>'<tr><td>'+esc(p.personnel_number)+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.rank)+'</td><td>'+esc(assignment(p))+'</td><td>'+
-      esc(personSlot(p)?.title||'—')+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td></tr>').join(''):
-      '<tr><td colspan="7" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
+      esc(personSlot(p)?.title||'—')+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button></td></tr>').join(''):
+      '<tr><td colspan="8" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
   }
   function personnel() {
-    return pageHead('Personnel','Read-only records from the live database.')+
-      panel('Personnel directory','<div class="toolbar"><label>Search <input class="live-search" id="live-search" type="search" placeholder="Name, number, rank…" value="'+esc(query)+'"></label>'+
+    return pageHead('Personnel','Manage live personnel records.')+
+      panel('Personnel directory','<div class="toolbar"><button type="button" class="btn primary" data-action="add-person">Add personnel</button><label>Search <input class="live-search" id="live-search" type="search" placeholder="Name, number, rank…" value="'+esc(query)+'"></label>'+
       '<label>Show <select id="live-status-filter">'+['Current personnel','Archived personnel','All personnel'].map(s=>'<option'+(s===statusFilter?' selected':'')+'>'+s+'</option>').join('')+'</select></label></div>'+
       '<div id="live-personnel-results">'+personnelRows()+'</div>');
   }
@@ -104,6 +104,7 @@
   }
   function unavailable(msg) {
     generation++;
+    editor?.close();
     snapshot=null;
     $('live-identity').textContent='';
     navigation.hidden=true;
@@ -138,6 +139,8 @@
     const target=e.target.closest('[data-page],[data-go],[data-action]');
     if(!target)return;
     if(target.dataset.action==='refresh'){load();return;}
+    if(snapshot&&target.dataset.action==='add-person'){editor?.open();return;}
+    if(snapshot&&target.dataset.action==='edit-person'){editor?.open(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
     if(snapshot&&['home','orbat','personnel'].includes(selected)){page=selected;render();}
   });
@@ -149,7 +152,7 @@
   });
   $('live-sign-out').addEventListener('click',async()=>{
     if(!client){window.location.href='./';return;}
-    generation++;snapshot=null;navigation.hidden=true;
+    generation++;editor?.close();snapshot=null;navigation.hidden=true;
     $('live-identity').textContent='';
     content.innerHTML=panel('Signing out','<p>Clearing the local session…</p>');
     try {const result=await client.auth.signOut({scope:'local'});if(result.error)throw result.error;window.location.href='./';}
@@ -161,5 +164,9 @@
       client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')unavailable('Your session has ended. Sign in again.');});
     }
   } catch {client=null;}
+  if(window.SOBPersonnelEditor) editor=window.SOBPersonnelEditor({getSnapshot:()=>snapshot,esc,elementName,
+    rpc:async(action,data)=>{const result=await client.rpc('sob_manage_personnel',{p_action:action,p_data:data});
+      if(result.error){const code=result.error.code;throw Error(code==='42883'||code==='PGRST202'?'Personnel management migration 004 is not installed.':code==='23505'?'Name, number, account or billet is already in use.':code==='42501'?'Administrator access required.':result.error.message||'Database request failed.');}return result.data;},
+    onSaved:async()=>{page='personnel';await load();}});
   load();
 })();

@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="assets/css/live-portal.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" defer></script>
   <script src="assets/js/supabase-config.js" defer></script>
+  <script src="assets/js/personnel-editor.js" defer></script>
   <script src="assets/js/live-portal.js" defer></script>
 </head>
 <body>
@@ -23,7 +24,7 @@
         <button class="navitem" id="nav-orbat" data-page="orbat">ORBAT</button>
         <button class="navitem" id="nav-personnel" data-page="personnel">Personnel</button>
       </nav>
-      <div class="sidebottom">● Live database preview<br>Read-only administrator access</div>
+      <div class="sidebottom">● Live database preview<br>Administrator access</div>
     </aside>
     <main class="live-main">
       <header class="topbar">
@@ -33,5 +34,9 @@
       <div class="content" id="live-content" aria-live="polite"><div class="panel"><h1>Checking access</h1><p class="muted">Connecting to Supabase…</p></div></div>
     </main>
   </div>
+  <dialog id="personnel-dialog" class="personnel-dialog">
+    <div class="panelheader"><h2 id="personnel-dialog-title">Personnel</h2><button type="button" class="btn" data-person-action="close">Close</button></div>
+    <div id="personnel-dialog-body"></div>
+  </dialog>
 </body>
 </html>

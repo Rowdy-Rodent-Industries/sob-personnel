@@ -40,6 +40,7 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
 }
 
 (async()=>{
+  assert.doesNotMatch(index,/Supabase account ID|id="auth-id"|id="auth-roles"|demo.html/);
   assert.match(index,/supabase-js@2\.121\.0/);
   assert.doesNotMatch(index,/assets\/js\/(?:app|data|events)\.js/);
   assert.match(demo,/assets\/js\/app\.js/);
@@ -65,21 +66,17 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   assert.ok(b.calls.some(x=>x[0]==='rpc'&&x[1]==='sob_get_access_context'));
   assert.equal(b.get('auth-user').hidden,false);
   assert.equal(b.get('auth-name').textContent,user.user_metadata.name);
-  assert.equal(b.get('auth-id').textContent,user.id);
   assert.ok(b.calls.some(x=>x[0]==='verify'));
   assert.ok(b.calls.some(x=>x[0]==='clean'&&!x[1].includes('code')));
   await b.get('discord-sign-out').handlers.click();
   assert.equal(b.calls.find(x=>x[0]==='logout')[1].scope,'local');
   assert.equal(b.get('auth-user').hidden,true);
-  assert.equal(b.get('auth-id').textContent,'');
 
   b=await boot({session:{},user,context:{state:'Administrator',roles:[{name:'Administrator',id:'administrator',scope_element_id:null}]}});
   assert.equal(b.get('auth-access').textContent,'Administrator');
-  assert.equal(b.get('auth-roles').textContent,'Administrator');
   assert.equal(b.get('live-portal-link').hidden,false);
   b=await boot({session:{},user,contextError:{message:'missing migration'}});
-  assert.equal(b.get('auth-access').textContent,'Account linking not configured');
-  assert.equal(b.get('auth-roles').textContent,'None');
+  assert.equal(b.get('auth-access').textContent,'Access not verified');
   assert.equal(b.get('auth-status').dataset.kind,'');
   b=await boot({session:{},user,verifyError:{message:'bad token'}});
   assert.equal(b.get('auth-user').hidden,true);
