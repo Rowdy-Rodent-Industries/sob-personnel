@@ -8,7 +8,7 @@ function elementGroup(path) {
 
 function elementGroups(paths) {
   const available = new Set(paths.map(elementGroup));
-  return [...new Set(['All units', 'Brigade HQ', ...companies, 'Warden HQ', 'Unassigned', ...available])]
+  return [...new Set(['All units', 'Brigade HQ', ...companies, 'Warden HQ', 'Unassigned', 'Reserves', ...available])]
     .filter(group => available.has(group));
 }
 
@@ -24,6 +24,7 @@ function elementChoiceLabel(path, mode) {
   const group = elementGroup(path);
   if (path === group) {
     if (group === 'All units') return 'All elements';
+    if (group === 'Unassigned') return 'Unbilleted';
     if (group === 'Brigade HQ') return mode === 'scope' ? 'Entire brigade' : 'Brigade headquarters';
     if (group === 'Warden HQ') return 'Warden headquarters';
     if (companies.includes(group)) return 'Entire company';
@@ -52,7 +53,7 @@ function elementPicker(prefix, paths, selection, mode = 'filter', detailName = '
   return '<div class="element-picker">' +
     '<label><span class="small muted">' + esc(groupLabel) + '</span><select id="' + esc(prefix) + '-group"' +
     attr + ' data-picker-part="group" aria-label="' + esc(groupLabel) + '">' +
-    groups.map(g => elementOption(g, g === 'Brigade HQ' && mode === 'scope' ? 'Brigade' : g, group)).join('') +
+    groups.map(g => elementOption(g, g === 'Brigade HQ' && mode === 'scope' ? 'Brigade' : g === 'Unassigned' ? 'Unbilleted' : g, group)).join('') +
     '</select></label><label><span class="small muted">' + esc(detailLabel) + '</span><select id="' +
     esc(prefix) + '-element"' + attr + ' data-picker-part="detail"' +
     (detailName ? ' name="' + esc(detailName) + '"' : '') + ' aria-label="' + esc(detailLabel) + '">' +
@@ -65,7 +66,7 @@ function elementFilterPaths() {
       const unit = c.name + ' / ' + p + ' Platoon';
       return [unit, ...squadNames.map(s => elementLabel(unit, s))];
     }), c.name + ' / Company HQ', c.name + ' / Warden'
-  ]), 'Warden HQ', 'Unassigned'];
+  ]), 'Warden HQ', 'Unassigned', 'Reserves'];
 }
 
 // Actual assignment paths represent a seat-holding element rather than a
@@ -102,7 +103,7 @@ const recordElementFilters = {training: 'All units', exam: 'All units'};
 function recordElementPaths(kind) {
   if (kind === 'training') return elementFilterPaths();
   return elementFilterPaths().filter(path => path === 'All units' ||
-    db.people.some(p => within(p) && unitMatchesFilter(path, p.unit, p.squad)));
+    db.people.some(p => within(p) && rosterUnitMatches(path,p)));
 }
 
 // Centralized change routing: group changes replace the second list, and

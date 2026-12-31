@@ -97,7 +97,7 @@ window.SOB_DEMO.elements = [
 window.SOB_DEMO.trainingGroups = [
     { name: 'Basic Training', values: ['Basic Training 1', 'Basic Training 2'] },
     { name: 'Core', values: ['Medical', 'Demolitions', 'Assault', 'Insertions', 'Recon', 'Technician', 'RTO'] },
-    { name: 'Specialization', values: ['Commando', 'ARC', 'Jumptrooper'] },
+    { name: 'Specialization', values: ['Commando', 'ARC', 'Jumptrooper', 'VCT'] },
     { name: 'Detachment', values: ['Detachment', 'Pilot Theory', 'Pilot Practical', 'Fixed Wing'] },
     { name: 'Leadership', values: ['Squad Lead', 'Platoon Lead'] },
     { name: 'Additional', values: ['Zeus', 'Mission Maker'] }

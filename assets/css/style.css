@@ -2257,3 +2257,11 @@ dialog .element-picker {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Recruitment and monthly compliance */
+.recruit-orientation { border-bottom: 1px solid rgba(148,163,184,.22); padding: 12px 0; }
+.recruit-orientation h3 { margin-top: 0; }
+.strike-count { display: inline-block; min-width: 2em; text-align: center; font-weight: 700; border-radius: 4px; padding: 3px 7px; }
+.strike-1 { color: #f5d557; background: rgba(245,213,87,.13); }
+.strike-2 { color: #ffac66; background: rgba(255,172,102,.13); }
+.strike-3 { color: #ff8383; background: rgba(255,131,131,.16); }

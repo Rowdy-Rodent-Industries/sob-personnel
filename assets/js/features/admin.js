@@ -10,7 +10,7 @@ function changeRoles(r) {
 }
 
 function admin() {
-  return head('Administration', 'Manage catalogs, organization, integrations and access.', btn('Export personnel CSV', 'admin-export') + btn('Reset demo data', 'reset', 'danger', can(perms[6]))) +
+  return head('Administration', 'Manage catalogs, organization, integrations and access.', btn('Recruitment settings','recruit-config') + btn('Export personnel CSV', 'admin-export') + btn('Reset demo data', 'reset', 'danger', can(perms[6]))) +
   '<div class="notice">Prototype permissions are interface demonstrations only. Real access control must be enforced by the future backend.</div><div class="grid dashgrid">' + adminCatalogPanel() + adminIntegrationPanel() + '</div><div class="grid dashgrid">' + panel('Role permission editor', '<label class="field">Access role<select id="admin-role">' + option(roles, adminRole) + '</select></label>' + perms.map(p => '<label class="checkrow"><input type="checkbox" data-perm="' + esc(p) + '" ' + (db.roles[adminRole]?.includes(p) ? 'checked' : '') +
   ' ' + (!can(perms[6]) || adminRole === 'Administrator' ? 'disabled' : '') +
   '>' + esc(p) +

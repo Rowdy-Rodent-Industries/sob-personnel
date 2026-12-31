@@ -29,7 +29,7 @@ function dashboardMetrics(scope) {
   // Only authorized scopes are derived, even if an invalid selector is supplied.
   if (!dashboardScopes().includes(scope)) throw Error('Dashboard jurisdiction required.');
   const people = activePeople().filter(p => dashboardScopeMatches(scope, p.unit, p.squad));
-  const roster = people.filter(p => !['Inactive', 'Discharged'].includes(p.status));
+  const roster = people.filter(p => !isReservist(p) && !['Inactive', 'Discharged'].includes(p.status));
   const elements = catalog.elements.filter(e => dashboardElementMatches(scope, e.name));
   const capacity = elements.reduce((n, e) => n + e.capacity, 0);
   const occupied = elements.reduce((n, e) => n + e.slots.reduce((count, slot) => count +
@@ -61,7 +61,7 @@ function dashboardChildren(scope) {
     {name: 'Brigade headquarters', scope: 'Brigade HQ', exact: true},
     ...companies.map(name => ({name, scope: name})),
     {name: 'Warden HQ', scope: 'Warden HQ'},
-    {name: 'Unassigned', scope: 'Unassigned'}
+    {name: 'Unbilleted', scope: 'Unassigned'}
   ];
   if (companies.includes(scope)) return units.filter(u => u.startsWith(scope + ' / ')).map(u => ({
     name: platoonOf(u), scope: u
@@ -74,7 +74,7 @@ function dashboardBreakdown(m) {
   const children = dashboardChildren(m.scope);
   if (!children.length) return '<p class="muted">This element has no subordinate elements.</p>';
   return children.map(child => {
-    const list = m.roster.filter(p => child.exact ? p.unit === child.scope : dashboardScopeMatches(child.scope, p.unit, p.squad));
+    const list = m.roster.filter(p => child.scope === 'Unassigned' ? isUnbilleted(p) : child.exact ? p.unit === child.scope : dashboardScopeMatches(child.scope, p.unit, p.squad));
     const count = child.exact ? catalog.elements.find(e => e.name === child.scope)?.capacity || 0 :
       catalog.elements.filter(e => dashboardElementMatches(child.scope, e.name)).reduce((n, e) => n + e.capacity, 0);
     return '<div class="barline"><div class="row between"><span>' + esc(elementCallsign(child.scope) ? displayElementLeaf(child.scope) : child.name) + '</span><strong>' +
@@ -97,6 +97,7 @@ function dashboard() {
     kpi('Basic training', basicRate, m.basicComplete + ' / ' + m.roster.length + ' complete') +
     kpi('Vacant billets', Math.max(0, m.capacity - m.occupied), 'Authorized seats unfilled') +
     kpi('On leave', m.loa, 'LOA personnel') +
+    kpi('Reserves', activePeople().filter(p=>isReservist(p)&&dashboardScopeMatches(m.scope,p.unit,p.squad)).length,'Approved reserve personnel') +
     kpi('Pending submissions', m.pending.length, 'Past or current operations') +
     '</div><div class="grid dashgrid">' +
     panel('Recent operation attendance', recent.length ?
@@ -114,7 +115,7 @@ function dashboard() {
       m.pending.map(r => '<div class="integration-row"><div><strong>' + esc(r.event.date) + '</strong><p class="small muted">' +
         r.pending + ' records awaiting submission</p></div>' +
         (r.event.calendarId ? btn('Open roster', 'dashboard-attendance:' + r.event.calendarId) : '') + '</div>').join('') :
-      '<p class="muted">No pending submissions in this jurisdiction.</p>') + '</div>';
+      '<p class="muted">No pending submissions in this jurisdiction.</p>') + '</div><div style="margin-top:18px">' + compliancePanel(brigadeCommand() ? 'Brigade HQ' : m.scope) + '</div>';
 }
 
 function dashboardOpenAttendance(id) {

@@ -25,7 +25,7 @@ function dossierExamView(p) {
 }
 
 function peopleFilter() {
-  return activePeople().filter(p => unitMatchesFilter(unitFilter, p.unit, p.squad) && [p.name, p.id, p.rank, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()))
+  return activePeople().filter(p => rosterUnitMatches(unitFilter, p) && [p.name, p.id, p.rank, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()))
 }
 
 function recordToolbar(list) {
@@ -96,7 +96,7 @@ function renderRecordPeople(kind, selection, allowed) {
   const el = $('#' + kind + '-person-list');
   if (!el) return;
   const query = ($('#' + kind + '-person-search')?.value || '').toLowerCase().trim();
-  const people = activePeople().filter(p => allowed(p) && unitMatchesFilter(recordElementFilters[kind], p.unit, p.squad) &&
+  const people = activePeople().filter(p => allowed(p) && rosterUnitMatches(recordElementFilters[kind], p) &&
     [p.name, p.id, p.rank, displayElementLabel(p.unit, p.squad)].join(' ').toLowerCase().includes(query));
   el.innerHTML = people.map(p =>
     '<label class="checkrow person-choice"><input type="checkbox" data-' + kind + '-person="' +
@@ -175,7 +175,7 @@ function examModal() {
     for (let p of people) {
       let values = category === 'FTX' ? p.ftx : p.exams;
       if (f.result === 'Passed' && !values.includes(f.type)) values.push(f.type);
-      db.examLog.unshift({...f, category, personId: p.id, person: p.id + ' · ' + p.name, recordedBy: role, date: f.date});
+      db.examLog.unshift({...f, category, unit:p.unit, squad:p.squad, assignmentAtRecord:displayElementLabel(p.unit,p.squad), personId: p.id, person: p.id + ' · ' + p.name, recordedBy: role, date: f.date});
       notifyMember(p, 'FTX / Exam result recorded', f.type + ' · ' + f.result, 'FTX / Exams');
     }
     save(f.type + ' ' + f.result + ' recorded for ' + people.length + ' personnel')

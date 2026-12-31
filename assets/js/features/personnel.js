@@ -12,7 +12,7 @@ function shopTeamOf(p, shop) {
 }
 
 function roster() {
-  let list = activePeople().filter(p => unitMatchesFilter(unitFilter, p.unit, p.squad) && [p.name, p.id, p.rank, p.billet, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()));
+  let list = activePeople().filter(p => rosterUnitMatches(unitFilter, p) && [p.name, p.id, p.rank, p.billet, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()));
   return head('Personnel directory', 'Search and manage service records.', (canManageArchive() ? btn('Archived personnel', 'go:archive') : '') + btn('Add personnel', 'add-person', 'primary', can(perms[0]))) + panel('Personnel records', '<div class="toolbar"><input class="search" id="search" placeholder="Search name, ID, rank or billet" value="' +
   esc(filter) +
   '">' + elementPicker('unit-filter', elementFilterPaths(), unitFilter) +
@@ -20,11 +20,11 @@ function roster() {
   ' personnel</span></div>' + table(['Personnel', 'Rank', 'Assignment', 'Billet', 'Operation day', 'Status', ''], list.map(p => [
     link(p),
     esc(p.rank),
-    esc(displayElementLabel(p.unit, p.squad)),
+    esc(isReservist(p) ? 'Reserves' : isUnbilleted(p) ? 'Unbilleted' : displayElementLabel(p.unit, p.squad)),
     esc(p.billet),
     esc(scheduledDay(p.unit) || 'Not scheduled'),
     status(p.status),
-    btn('Edit', 'edit:' + p.id, '', personCan(p, perms[0]))
+    isReservist(p) ? (brigadeCommand() ? btn('Return from reserves','reserve-exit:'+p.id) : '—') : btn('Edit', 'edit:' + p.id, '', personCan(p, perms[0]))
   ])))
 }
 
@@ -37,7 +37,9 @@ function dossier() {
     table(['Field', 'Record'], [
     ['Personnel ID', esc(p.id)],
     ['Date joined', esc(p.joined)],
-    ['Primary unit', esc(displayElementLabel(p.unit, p.squad))],
+    ['Primary unit', esc(isReservist(p)?'Reserves':isUnbilleted(p)&&!isArchived(p)?'Unbilleted':displayElementLabel(p.unit,p.squad))],
+    ['Preferred operation day', esc(p.preferredDay || '—')],
+    ['Preferred specialization', esc(p.preferredSpec || '—')],
     ['Billet', esc(p.billet)],
     ...(p.legacyBillet ? [['Previous billet', esc(displayElementPath(p.legacyUnit) + ' · ' + p.legacyBillet)]] : []),
     ['S-Shops', esc(memberships(p).join(', ') || 'None')],
@@ -45,9 +47,9 @@ function dossier() {
     ...(isArchived(p) ? [['Archived date', esc(p.archive?.date || 'Unknown')],
       ...(canManageArchive(p) && p.archive?.reason ? [['Archive notes', esc(p.archive.reason)]] : [])] : [])
   ]) :
-    profileTab === 'Service history' ? serviceHistoryView(p) :
+    profileTab === 'Service history' ? serviceHistoryView(p) + dossierCompliance(p) :
     profileTab === 'Training' ?
-    table(['Qualification', 'Status'], trainings.map(t => [esc(t), status(p.quals.includes(t) ? 'Qualified' : 'Not qualified')])) :
+    table(['Qualification', 'Status'], trainings.map(t => [esc(t), status(p.quals.includes(t) ? 'Qualified' : 'Not qualified')])) + specializationProgress(p) :
     profileTab === 'FTX / Exams' ?
     dossierExamView(p) :
     profileTab === 'Awards' ?
@@ -62,8 +64,8 @@ function dossier() {
   ]))) :
     attendanceReport(p);
   return head('Personnel dossier', 'Individual service record.', btn(isArchived(p) && canManageArchive(p) ? 'Back to archive' : 'Back to directory', isArchived(p) && canManageArchive(p) ? 'go:archive' : 'go:personnel') +
-    (isArchived(p) ? (canManageArchive(p) ? btn('Restore member', 'restore-person:' + p.id, 'primary') : '') :
-      btn('Edit record', 'edit:' + p.id, 'primary', personCan(p, perms[0])) + (canManageArchive(p) ? btn('Archive member', 'archive-person:' + p.id) : ''))) + panel('Service record', '<div class="profilehead"><div class="avatar">' + esc(p.name.slice(0, 2).toUpperCase()) + '</div><div><h1>' + esc(p.name) +
+    (isArchived(p) ? (canRestoreArchive(p) ? btn('Restore member', 'restore-person:' + p.id, 'primary') : '') :
+      (isReservist(p) ? '' : btn('Edit record', 'edit:' + p.id, 'primary', personCan(p, perms[0]))) + (brigadeCommand() ? btn(isReservist(p)?'Return from reserves':'Approve reserves', (isReservist(p)?'reserve-exit:':'reserve-enter:')+p.id) : '') + (canManageArchive(p) ? btn('Archive member', 'archive-person:' + p.id) : ''))) + panel('Service record', '<div class="profilehead"><div class="avatar">' + esc(p.name.slice(0, 2).toUpperCase()) + '</div><div><h1>' + esc(p.name) +
   '</h1><p class="muted">' + esc(p.id) +
   ' · ' + esc(p.rank) +
   ' · ' + esc(displayElementLabel(p.unit, p.squad)) +
@@ -96,7 +98,7 @@ function wardenSlotRows(element, people) {
 
 function org() {
   const group = (unit, squad, title) => {
-    let list = activePeople().filter(p => p.unit === unit && (squad === null || p.squad === squad)),
+    let list = activePeople().filter(p => unit === 'Reserves' ? isReservist(p) : unit === 'Unassigned' ? isUnbilleted(p) : !isReservist(p) && !isUnbilleted(p) && p.unit === unit && (squad === null || p.squad === squad)),
       element = catalog.elements.find(e => e.name === slotElement(unit, squad || '')),
       capacity = element?.capacity;
     const isWarden = unit === 'Warden HQ' || unit.endsWith(' / Warden');
@@ -108,7 +110,7 @@ function org() {
     '</div></details>'
   };
   const company = c => {
-    let children = units.filter(u => u.startsWith(c + ' / ') && u.includes('Platoon')), count = activePeople().filter(p => p.unit.startsWith(c + ' / ')).length;
+    let children = units.filter(u => u.startsWith(c + ' / ') && u.includes('Platoon')), count = activePeople().filter(p => !isReservist(p) && !isUnbilleted(p) && p.unit.startsWith(c + ' / ')).length;
     return '<section class="org-company"><div class="org-companyhead"><div><h2>' + esc(c) +
     '</h2><span class="muted small">Company HQ · ' + children.length + ' platoons · Warden</span></div><strong class="orgcount">' + count +
     ' personnel</strong></div>' + group(c + ' / Company HQ', null, 'Company headquarters') + children.map(u => '<div class="org-platoon"><h3>' + esc(displayElementLeaf(u)) + '</h3>' + squadNames.map(s => group(u, s, displayElementLeaf(elementLabel(u,s)))).join('') + '</div>').join('') +
@@ -116,18 +118,18 @@ function org() {
     '</div></section>'
   };
   return head('ORBAT', 'Brigade structure, organized by company, platoon and squad.', hasRole('Administrator') ? btn('Edit callsigns', 'edit-callsigns', 'primary') : '') +
-  '<div class="org-root"><div class="mark">SOB</div><div><h2>Special Operations Brigade</h2><p class="muted">Brigade command</p></div><div class="org-rootcount"><strong>' + activePeople().filter(p => p.unit !== 'Unassigned').length +
+  '<div class="org-root"><div class="mark">SOB</div><div><h2>Special Operations Brigade</h2><p class="muted">Brigade command</p></div><div class="org-rootcount"><strong>' + activePeople().filter(p => !isReservist(p) && !isUnbilleted(p)).length +
   '</strong><small>Assigned personnel</small></div></div><div class="org-connector"></div><div class="org-hq">' + group('Brigade HQ', null, 'Brigade headquarters') + group('Warden HQ', null, 'Warden headquarters') +
   '</div><div class="org-connector"></div><div class="org-label">Line companies</div><div class="grid org-grid">' + companies.map(company).join('') +
-  '</div><div class="org-label" style="margin-top:24px">Unassigned</div>' + group('Unassigned', null, 'Unassigned personnel')
+  '</div><div class="org-label" style="margin-top:24px">Unbilleted and reserves</div>' + group('Unassigned', null, 'Unbilleted personnel') + group('Reserves', null, 'Reserves')
 }
 
 function billets() {
-  return head('Billeting', 'Manage primary appointments and unassigned personnel.', btn('Personnel directory', 'go:personnel')) + panel('Current assignments', table(['Billet', 'Unit', 'Personnel', 'Status', ''], activePeople().map(p => [
+  return head('Billeting', 'Manage primary appointments and unassigned personnel.', btn('Personnel directory', 'go:personnel')) + panel('Current assignments', table(['Billet', 'Unit', 'Personnel', 'Status', ''], activePeople().filter(p=>!isReservist(p)).map(p => [
     esc(p.billet),
     esc(displayElementLabel(p.unit, p.squad)),
     link(p),
-    status(p.billet === 'Unassigned' ? 'Vacant' : 'Filled'),
+    status(p.billet === 'Unbilleted' ? 'Vacant' : 'Filled'),
     btn('Reassign', 'edit:' + p.id, '', can(perms[0]))
   ])))
 }
@@ -149,7 +151,7 @@ function availableBillets(unit, squad, original) {
   let el = catalog.elements.find(e => e.name === slotElement(unit, squad));
   if (!el) return ['Unbilleted'];
   return el.slots.flatMap(slot => {
-    let filled = activePeople().filter(p => p !== original && slotElement(p.unit, p.squad) === el.name && slot.billets.includes(p.billet)).length;
+    let filled = activePeople().filter(p => !isReservist(p) && p !== original && slotElement(p.unit, p.squad) === el.name && slot.billets.includes(p.billet)).length;
     return filled < slot.count ? slot.billets : []
   })
 }
@@ -185,7 +187,7 @@ function updateAssignment(path) {
 function editPerson(id) {
   if (!can(perms[0])) return;
   let p = db.people.find(x => x.id === id);
-  if (p && (isArchived(p) || !personCan(p, perms[0]))) return;
+  if (p && (isArchived(p) || isReservist(p) || !personCan(p, perms[0]))) return;
   editingPerson = p;
   let n = p || {
     id: String(Math.max(1000, ...db.people.map(x => Number(String(x.id).split('-').at(-1)) || 0)) + 1),
@@ -218,7 +220,7 @@ function editPerson(id) {
   '>' + billetPickerOptions(assignment.unit, assignment.squad, p, n.billet) +
   '</select></label>' +
   '</div><p class="muted small" id="billet-hint">' + esc(billetHint(billets)) +
-  '</p>' + sel('Specialization', 'specialization', catalog.catalogs.specializations, n.specialization || 'Trooper') + sel('Status', 'status', ['Active', 'LOA', 'Reserve', 'Inactive'], n.status) + fld('Date joined', 'joined', n.joined, 'date') +
+  '</p>' + sel('Specialization', 'specialization', catalog.catalogs.specializations, n.specialization || 'Trooper') + sel('Preferred specialization', 'preferredSpec', ['None', ...recruitmentSpecs], n.preferredSpec || 'None') + sel('Preferred operation day', 'preferredDay', ['None','Friday','Saturday','Sunday'], n.preferredDay || 'None') + sel('Status', 'status', ['Active', 'LOA', 'Inactive'], n.status) + fld('Date joined', 'joined', n.joined, 'date') +
   '<fieldset class="shop-checkboxes"><legend>S-Shops</legend><p class="muted small">Select all departments this member belongs to.</p><div class="shop-options">' + shops.map((shop, i) => '<label class="checkrow"><input type="checkbox" name="shop' + i + '" ' + (memberships(n).includes(shop) ? 'checked' : '') + '>' + esc(shop) +
   '</label>').join('') +
   '</div></fieldset>' + (hasRole('Administrator') ?
@@ -244,7 +246,7 @@ function editPerson(id) {
       toast('Discord ID already assigned.');
       return false
     }
-    if (!['Active', 'LOA', 'Reserve', 'Inactive'].includes(f.status)) return false;
+    if (!['Active', 'LOA', 'Inactive'].includes(f.status)) return false;
     n.shops = shops.filter((shop, i) => f['shop' + i]);
     n.shopAssignments ??= {};
     for (let shop of Object.keys(n.shopAssignments)) if (!n.shops.includes(shop)) delete n.shopAssignments[shop];

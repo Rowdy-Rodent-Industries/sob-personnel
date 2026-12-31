@@ -307,9 +307,20 @@ function initializeRecordMetadata() {
   for (let r of db.operationScores || []) r.unit = normalizedUnit(r.unit);
 }
 
-if (db.adminCatalog) applyAdminCatalog(db.adminCatalog);
+if (db.adminCatalog) {
+  // Existing custom catalogs retain their entries; VCT is a new required milestone.
+  const group = db.adminCatalog.trainingGroups.find(g => g.name === 'Specialization');
+  if (!db.adminCatalog.trainingGroups.some(g => g.values.includes('VCT'))) {
+    if (group) group.values.push('VCT');
+    else db.adminCatalog.trainingGroups.push({name:'Specialization',values:['VCT']});
+  }
+  applyAdminCatalog(db.adminCatalog);
+}
 upgrade();
 initializeLifecycle();
+initializeReserves();
+initializeRecruitment();
+initializeCompliance();
 db.elementCallsigns ??= {};
 db.notifications ??= [];
 db.notificationReads ??= {};
@@ -388,7 +399,7 @@ const nav = [
 // ---- Navigation and permissions ----
 
 function access(p) {
-  return (p === 'archive' && canManageArchive()) || communityPages.includes(p) || (p === 'apply' && role === 'Applicant') || (['dashboard', 'attendance', 'exams', 'awards', 'billets'].includes(p) && hasRole('Leadership')) || (p === 'training' && hasRole('Trainer')) || (p === 'recruitment' && hasRole('Recruiter')) || (['admin', 'calendar-admin'].includes(p) && hasRole('Administrator'))
+  return (p === 'archive' && canManageArchive()) || communityPages.includes(p) || (p === 'apply' && role === 'Applicant') || (['dashboard', 'attendance', 'exams', 'awards', 'billets'].includes(p) && hasRole('Leadership')) || (p === 'training' && hasRole('Trainer')) || (p === 'recruitment' && recruitmentAccess()) || (['admin', 'calendar-admin'].includes(p) && hasRole('Administrator'))
 }
 
 function elementWithin(unit, squad, scope = scopeUnit) {
@@ -424,6 +435,9 @@ function can(p) {
 
 function save(message) {
   initializeLifecycle();
+  initializeReserves();
+  initializeRecruitment();
+  initializeCompliance();
   if (message) db.log.unshift({text: message + ' · ' + role, actor: role === 'Applicant' ? 'Applicant (demo)' : viewer()?.name || role, date: new Date().toLocaleString()});
   localStorage.setItem('sob-demo-v1', JSON.stringify(db));
   render();
@@ -606,7 +620,7 @@ function render() {
   '</span>' + label +
   '</button>').join('') +
   '</nav>').join('') +
-  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.2</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
+  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.3</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
   '</b></span></div><div class="account"><div class="avatar">CT</div><div class="identity"><strong>' + esc(viewer()?.name || 'Demo operator') +
   ' (demo)</strong><small>' + esc(role) +
   ' access</small></div>' + (role === 'Applicant' ?
@@ -644,7 +658,7 @@ const personSel = (id) => {
   return sel('Personnel', 'person', activePeople().map(p => p.id + ' · ' + p.name), p ? p.id + ' · ' + p.name : '')
 };
 
-const personFrom = f => db.people.find(p => p.id === f.person.split(' · ')[0]);
+const personFrom = f => db.people.find(p => p.id === String(f.person || '').split(' · ')[0]);
 
 let editingPerson = null;
 

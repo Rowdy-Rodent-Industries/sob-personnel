@@ -30,9 +30,9 @@ function notificationItems() {
       createdAt: e.date
     }] : [];
   }) : [];
-  const applications = hasRole('Recruiter') ? db.applications.flatMap((a, i) => ['Pending', 'Review'].includes(a.state) ? [{
+  const applications = recruitmentAccess() ? db.applications.flatMap((a, i) => manageApplication(a) && a.state === 'Pending' && (a.submitted || !a.step) ? [{
     id: a.notificationId || 'application-index-' + i, kind: 'application',
-    title: 'Application awaiting review', message: a.name + ' · ' + a.state, createdAt: a.date
+    title: 'Application awaiting review', message: (a.name || 'Applicant') + ' · ' + a.state, createdAt: a.date
   }] : []) : [];
   return [...personal, ...upcoming, ...pending, ...applications]
     .map(n => ({...n, read: read.has(n.id)}))

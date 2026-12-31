@@ -533,6 +533,81 @@ assert.equal(run("former.status"),'Active');
 assert.ok(run("former.serviceHistory.some(r=>r.kind==='Restored to service')"));
 assert.ok(run("former.serviceHistory.some(r=>r.privateNote==='Private lifecycle test')"));
 run("db.people=db.people.filter(p=>!placeholders.includes(p));archivePerson(former,'Discharged','Persistence test');save()");
+// Recruitment wizard: duplicates, all five steps, recruiter finalization, and returning account.
+run("role='Applicant';applicantIdentity=newApplicantId;go('apply');recruitmentStart('New')");
+assert.equal(run("submitRecruitmentStep({name:db.people[0].name,number:'9001',day:'Friday',spec:'ARC'})"),false);
+assert.equal(run("submitRecruitmentStep({name:'Unique Recruit',number:db.people[0].id,day:'Friday',spec:'ARC'})"),false);
+assert.equal(run("submitRecruitmentStep({name:'Unique Recruit',number:'9001',day:'Friday',spec:'ARC'})"),true);
+assert.match(app.innerHTML,/6 PM ET/);
+assert.equal(run("submitRecruitmentStep({age:'on',conflict:'on'})"),false);
+assert.equal(run("submitRecruitmentStep({age:'on',conflict:'on',available:'on'})"),true);
+assert.equal(run("submitRecruitmentStep({progression:'on',signup:'on',training:'on',knowledge:'on'})"),true);
+assert.equal(run("submitRecruitmentStep({discord:'on'})"),true);
+assert.equal(run("submitRecruitmentStep({source:'Friends',sourceDetail:''})"),false);
+assert.equal(run("submitRecruitmentStep({source:'Friends',sourceDetail:'A friend'})"),true);
+assert.equal(run("db.people.some(p=>p.id==='9001')"),false);
+run("let newApp=applicantApplication();role='Recruiter';go('recruitment');reviewApplication(db.applications.indexOf(newApp))");
+submit({decision:'Accepted',verified:'on',notes:'Verified'});
+assert.equal(run("newApp.state"),'Accepted');
+assert.ok(run("db.people.some(p=>p.id==='9001'&&p.rank==='Recruit'&&p.unit==='Unassigned'&&p.preferredSpec==='ARC'&&p.preferredDay==='Friday')"));
+run("let recruitPerson=db.people.find(p=>p.id==='9001');role='Applicant';applicantIdentity=former.discordId;go('apply');recruitmentStart('Returning')");
+assert.equal(run("submitRecruitmentStep({previousName:former.name,previousNumber:former.id,previousRank:former.rank,previousAssignment:'Former unit',leaving:'Break',returning:'Ready',day:'Saturday'})"),true);
+run("let returnApp=applicantApplication();role='Recruiter'");
+assert.equal(run("manageApplication(returnApp)"),false);
+assert.equal(run("finalizeReturningRecruit(returnApp)"),false);
+run("role='Leadership';scopeUnit='Brigade HQ';reviewApplication(db.applications.indexOf(returnApp))");
+submit({decision:'Accepted',verified:'on',notes:'Approved'});
+assert.equal(run("returnApp.state"),'Accepted');
+assert.ok(run("!isArchived(former)"));
+run("role='Administrator';archivePerson(former,'Discharged','Persistence test')");
+
+// Reserve approval and separation; unbilleted recruits remain in compliance.
+run("role='Leadership';scopeUnit='Kilo Company'");
+assert.equal(run("reserveChange(recruitPerson,true)"),false);
+run("role='Administrator';scopeUnit='Brigade HQ'");
+assert.equal(run("reserveChange(recruitPerson,true)"),true);
+assert.ok(run("isReservist(recruitPerson)&&!isUnbilleted(recruitPerson)"));
+assert.equal(run("requiredForDay(recruitPerson,'Friday')"),false);
+run("go('organization')");
+assert.match(app.innerHTML,/Unbilleted personnel/);
+assert.match(app.innerHTML,/>Reserves</);
+assert.equal(run("reserveChange(recruitPerson,false)"),true);
+assert.ok(run("isUnbilleted(recruitPerson)&&!isReservist(recruitPerson)"));
+
+// Explicit imported absent/declined RSVP counts even if not on attendance roster.
+run("let complianceOp=makeEvent({date:'2025-01-03'}); syncRoster(complianceOp,[{discordId:recruitPerson.discordId,signup:'Declined'}],true);db.events.push(complianceOp)");
+assert.equal(run("signupResponses(recruitPerson,'2025-01')"),1);
+assert.ok(run("!Object.hasOwn(complianceOp.attendance,recruitPerson.id)"));
+run("syncRoster(complianceOp,[{discordId:recruitPerson.discordId,signup:'Declined'}],true)");
+assert.equal(run("signupResponses(recruitPerson,'2025-01')"),1);
+run("syncRoster(complianceOp,[{discordId:recruitPerson.discordId,signup:'No response'}],true)");
+assert.equal(run("signupResponses(recruitPerson,'2025-01')"),0);
+
+// Controlled historical ledger: two strikes, compliant month resets, 3-strike flag;
+// reserve month does not add or clear strikes, missing input blocks escalation.
+run("let testOldEvents=db.events;let testOldCoverage=db.complianceCoverage;db.events=[];db.complianceCoverage={};let policyPerson={...recruitPerson,joined:'2024-01-01',reservePeriods:[],serviceHistory:[]};function monthFixture(m,n){db.complianceCoverage[m]={complete:true};for(let i=1;i<=n;i++)db.events.push({date:m+'-0'+i,importedResponses:{[policyPerson.id]:'Declined'}})};monthFixture('2025-01',2);monthFixture('2025-02',1);monthFixture('2025-03',3);monthFixture('2025-04',2);monthFixture('2025-05',1);monthFixture('2025-06',0)");
+assert.equal(run("complianceRecord(policyPerson,'2025-03-01').strikes"),2);
+assert.equal(run("complianceRecord(policyPerson,'2025-04-01').strikes"),0);
+assert.equal(run("complianceRecord(policyPerson,'2025-07-01').strikes"),3);
+assert.equal(run("complianceAction(3)"),'Removal review');
+run("policyPerson.reservePeriods=[{start:'2025-05-01',end:'2025-05-31'}]");
+assert.equal(run("complianceRecord(policyPerson,'2025-07-01').strikes"),2);
+run("policyPerson.reservePeriods=[];delete db.complianceCoverage['2025-05']");
+assert.equal(run("complianceRecord(policyPerson,'2025-07-01').strikes"),1);
+assert.equal(run("complianceRecord(policyPerson,'2025-07-01').unresolved"),'2025-05');
+run("monthFixture('2025-07',3)");
+assert.equal(run("complianceRecord(policyPerson,'2025-08-01').strikes"),0);
+// Automatic closure without certification requires every expected event snapshot.
+run("db.events=[];db.complianceCoverage={};for(let dt=new Date('2025-08-01T12:00:00Z');dt.toISOString().slice(0,7)==='2025-08';dt.setUTCDate(dt.getUTCDate()+1)){let d=dt.toISOString().slice(0,10);if(Object.values(companyDays).includes(weekday(d)))db.events.push({date:d,rsvpSnapshotComplete:true,importedResponses:{}})}");
+assert.equal(run("autoCompleteMonth('2025-08')"),true);
+run("db.events[0].rsvpSnapshotComplete=false");
+assert.equal(run("autoCompleteMonth('2025-08')"),false);
+run("db.events=testOldEvents;db.complianceCoverage=testOldCoverage;go('dashboard')");
+assert.match(app.innerHTML,/Monthly sign-up compliance &amp; strikes/);
+assert.match(app.innerHTML,/Confirm monthly data/);
+run("role='Member';go('dashboard')");
+assert.doesNotMatch(app.innerHTML,/Monthly sign-up compliance &amp; strikes/);
+run("role='Administrator';save()");
 // New script context restores the saved catalog before personnel migration.
 const reload = vm.createContext({...ctx});
 for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
@@ -543,4 +618,4 @@ assert.ok(vm.runInContext("companies.includes('Demo Company') && units.includes(
 assert.equal(vm.runInContext("elementCallsign('Arca Company / Alpha Test Platoon / Squad 4')",reload),'Corsair');
 assert.ok(vm.runInContext("db.people.some(p=>p.archive?.reason==='Persistence test'&&p.serviceHistory.some(r=>r.kind==='Restored to service'))",reload));
 
-console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication, persistent calendar rail, admin catalog/organization persistence, scoped dashboard, private notifications, dependent element selectors and persistent callsigns, personnel lifecycle, restricted archives, vacant billet restoration and archive persistence.');
+console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication, persistent calendar rail, admin catalog/organization persistence, scoped dashboard, private notifications, dependent element selectors and persistent callsigns, personnel lifecycle, restricted archives, vacant billet restoration and archive persistence, recruitment wizard, returning member identity, command reserves, RSVP coverage and automatic strikes.');

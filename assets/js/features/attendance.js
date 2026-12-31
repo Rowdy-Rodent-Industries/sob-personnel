@@ -12,7 +12,7 @@ function scheduledDay(unit) {
 }
 
 function requiredForDay(p, day, unit = p.unit, billet = p.billet) {
-  return !isArchived(p) && (unit === 'Brigade HQ' || (!!dayCompany(day) && scheduledDay(unit) === day)) && billet !== 'Unbilleted' && !['Inactive', 'Discharged'].includes(p.status)
+  return !isArchived(p) && !isReservist(p) && (unit === 'Brigade HQ' || (!!dayCompany(day) && scheduledDay(unit) === day)) && billet !== 'Unbilleted' && !['Inactive', 'Discharged'].includes(p.status)
 }
 
 function eventLabel(e) {
@@ -97,7 +97,7 @@ function attendanceCounts(events, personId) {
   return {scheduled, attended, extra, pending, excused, rate: scheduled ? Math.round(attended / scheduled * 100) : null}
 }
 
-function syncRoster(e, rows) {
+function syncRoster(e, rows, completeSnapshot = false) {
   let seen = new Set();
   for (let row of rows) {
     let p = db.people.find(p => p.discordId === String(row.discordId));
@@ -106,8 +106,11 @@ function syncRoster(e, rows) {
     seen.add(p.id);
     if (!['Signed up', 'Tentative', 'Declined', 'No response'].includes(row.signup)) throw Error('Invalid RSVP for ' + p.name)
   }
+  e.importedResponses = completeSnapshot ? {} : (e.importedResponses || {});
+  if (completeSnapshot) e.rsvpSnapshotComplete = true;
   for (let row of rows) {
     let p = db.people.find(p => p.discordId === String(row.discordId));
+    e.importedResponses[p.id] = row.signup;
     if (isArchived(p) && !Object.hasOwn(e.attendance, p.id) && (!p.archive?.date || e.date >= p.archive.date)) continue;
     if (e.scheduled[p.id] || ['Signed up', 'Tentative'].includes(row.signup) || Object.hasOwn(e.attendance, p.id)) {
       let wasPresent = Object.hasOwn(e.attendance, p.id);
@@ -192,7 +195,7 @@ function demoSync() {
   if (!can(perms[1])) return;
   let e = currentEvent(),
     rows = activePeople().filter(p => p.discordId && (e.scheduled[p.id] || db.people.indexOf(p) % 5 === 0)).map((p, i) => ({discordId: p.discordId, signup: ['Signed up', 'Signed up', 'Tentative', 'Declined', 'No response'][i % 5]}));
-  syncRoster(e, rows);
+  syncRoster(e, rows, true);
   save('Simulated Raid-Helper refresh for ' + eventLabel(e))
 }
 
@@ -217,11 +220,11 @@ function importModal() {
   let example = activePeople().filter(p => !e.scheduled[p.id]).slice(0, 3).map(p => ({discordId: p.discordId, signup: 'Signed up'}));
   modal('Import Raid-Helper sign-ups', '<p class="muted">Paste a normalized JSON array of Discord IDs as strings and RSVP values. This does not connect to Discord. Demo examples use fictional IDs.</p><label class="field">Sign-ups JSON<textarea name="json" rows="9" required>' +
   esc(JSON.stringify(example, null, 2)) +
-  '</textarea></label><p class="small muted">Allowed values: Signed up, Tentative, Declined, No response. Unknown IDs are rejected for review.</p>', f => {
+  '</textarea></label><label class="checkrow"><input type="checkbox" name="complete">Replace the compliance RSVP snapshot (complete operation export)</label><p class="small muted">Allowed values: Signed up, Tentative, Declined, No response. Unknown IDs are rejected for review.</p>', f => {
     try {
       let rows = JSON.parse(f.json);
       if (!Array.isArray(rows) || rows.some(r => typeof r.discordId !== 'string')) throw Error('Use an array with string discordId values.');
-      syncRoster(e, rows);
+      syncRoster(e, rows, !!f.complete);
       save('Imported ' + rows.length + ' sign-ups for ' + eventLabel(e))
     } catch (err) {
       toast(err.message);

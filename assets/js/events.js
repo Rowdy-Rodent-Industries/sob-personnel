@@ -62,9 +62,17 @@ document.addEventListener('click', e => {
   else if (a === 'close-modal') $('#dialog').close();
   else if (a === 'preview-roles') rolePreview();
   else if (a === 'review-application') reviewApplication(Number(v));
+  else if (a === 'recruit-start') recruitmentStart(v);
+  else if (a === 'recruit-back') { const app = applicantApplication(); if (role === 'Applicant' && app && !app.submitted && app.step>1) {app.step--;save();} }
+  else if (a === 'recruit-config') recruitmentConfig();
+  else if (a === 'applicant-switch') applicantSwitch();
+  else if (a === 'reserve-enter') reserveModal(v,true);
+  else if (a === 'reserve-exit') reserveModal(v,false);
+  else if (a === 'compliance-confirm') complianceMonthModal();
   else if (a === 'enter-member') {
-    let member = db.people.find(p => p.discordId === '100000000000099999');
-    if (member) setDemoViewer(member.id);
+    let member = db.people.find(p => p.discordId === applicantIdentity && !isArchived(p));
+    if (role !== 'Applicant' || applicantApplication()?.state !== 'Accepted' || !member) return;
+    setDemoViewer(member.id);
     changeRoles('Member')
   } else if (a === 'new-event' && can(perms[1])) modal('Create operation', fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
   '<p class="muted">' + catalog.companies.map(c => esc(c.operationDay + ' · ' + c.name + ' + Brigade HQ')).join('<br>') + '<br>Brigade HQ appears on every operation date.</p>', f => {
@@ -162,6 +170,9 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   let el = e.target;
   if (handleElementPickerChange(el)) return;
+  if (el.id === 'applicant-identity' && role === 'Applicant') {applicantIdentity=el.value;sessionStorage.setItem('sob-applicant-identity',applicantIdentity);render();return;}
+  if (role === 'Applicant' && el.name === 'source' && $('#referral-detail')) { $('#referral-detail').hidden=!['Friends','Other'].includes(el.value);return; }
+  if (el.id === 'compliance-filter' && hasRole('Leadership')) {complianceFilter=el.value;render();return;}
   if (el.id === 'admin-catalog-group' && hasRole('Administrator')) {
     updateAdminCatalogGroup();
     return;
@@ -221,6 +232,15 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('input', e => {
+  if (role === 'Applicant' && e.target.closest?.('#application-form') && ['name','number'].includes(e.target.name)) {
+    const form=e.target.closest('#application-form'), warning=$('#recruit-identity-warning');
+    if (warning) {
+      const name=form.elements.name?.value || '', number=form.elements.number?.value || '';
+      const errors=checkRecruitIdentity(name,number,applicantIdentity);
+      warning.textContent=errors.join(' ') || 'Name and number available.';
+    }
+    return;
+  }
   if (e.target.id === 'admin-audit-search' && hasRole('Administrator')) {
     adminAuditSearch = e.target.value;
     $('#admin-audit-results').innerHTML = adminAuditRows();
@@ -252,10 +272,7 @@ document.addEventListener('input', e => {
 document.addEventListener('submit', e => {
   if (e.target.id !== 'application-form') return;
   e.preventDefault();
-  if (role !== 'Applicant' || db.applications.some(a => a.discordId === '100000000000099999')) return;
-  let f = Object.fromEntries(new FormData(e.target));
-  db.applications.push({...f, notificationId: 'application-' + crypto.randomUUID(), discordId: '100000000000099999', state: 'Pending', date: new Date().toISOString().slice(0, 10)});
-  save('Application submitted')
+  submitRecruitmentStep(Object.fromEntries(new FormData(e.target)))
 });
 
 if (labels[location.hash.slice(1)]) page = location.hash.slice(1);

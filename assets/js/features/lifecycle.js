@@ -14,6 +14,8 @@ function canManageArchive(p) {
   return hasRole('Leadership') && can(perms[0]) && (!p || within(p));
 }
 
+function canRestoreArchive(p) { return canManageArchive(p) && brigadeCommand(); }
+
 function canReadServiceHistory(p) {
   return p.id === viewerId() || (hasRole('Leadership') && within(p));
 }
@@ -86,7 +88,7 @@ function archiveDirectory() {
       elementPicker('unit-filter', elementFilterPaths(), unitFilter) + '<span class="small muted">' + list.length + ' archived</span></div>' +
       table(['Personnel', 'Last rank', 'Last assignment', 'Last billet', 'Status', 'Archived date', ''], list.map(p => [
         link(p), esc(p.rank), esc(displayElementLabel(p.unit, p.squad)), esc(p.billet), status(p.status),
-        esc(p.archive?.date || 'Unknown'), btn('Restore', 'restore-person:' + p.id)
+        esc(p.archive?.date || 'Unknown'), canRestoreArchive(p) ? btn('Restore', 'restore-person:' + p.id) : '—'
       ])));
 }
 
@@ -96,6 +98,8 @@ function archivePerson(p, disposition, reason = '') {
   p.archive = {status: disposition, date, reason: String(reason).trim(), priorStatus: p.status, serviceStars: serviceStars(p)};
   appendServiceEvent(p, 'Archived', p.status, disposition, date);
   p.serviceHistory.at(-1).privateNote = p.archive.reason;
+  const reserve = p.reservePeriods?.find(r=>!r.end);
+  if (reserve) reserve.end = date;
   p.status = disposition;
   save('Archived ' + p.id + ' · ' + p.name);
   return true;
@@ -112,7 +116,7 @@ function archivePersonModal(id) {
 }
 
 function restorePerson(p) {
-  if (!p || !canManageArchive(p) || !isArchived(p)) return false;
+  if (!p || !canRestoreArchive(p) || !isArchived(p)) return false;
   const before = serviceSnapshot(p);
   const oldBillet = p.billet;
   const available = availableBillets(p.unit, p.squad, p);
@@ -127,7 +131,7 @@ function restorePerson(p) {
 
 function restorePersonModal(id) {
   const p = db.people.find(x => x.id === id);
-  if (!p || !canManageArchive(p) || !isArchived(p)) return;
+  if (!p || !canRestoreArchive(p) || !isArchived(p)) return;
   const open = availableBillets(p.unit, p.squad, p).includes(p.billet);
   modal('Restore personnel · ' + p.name, '<p>' + esc(open ?
     'Return this member to active service in their previous billet.' :
