@@ -132,10 +132,10 @@
     const list=snapshot.personnel.filter(p=>(!scoped||canManage(p))&&passesFilter(p)&&(statusFilter==='All personnel'||(statusFilter==='Archived personnel'?archived(p):current(p))) &&
       [p.personnel_number,p.commando_number,p.name,p.rank,p.status,assignment(p),p.specialization].join(' ').toLowerCase().includes(term)).sort(rankCompare);
     return '<p class="small muted">'+list.length+' records</p><div class="live-table-wrap"><table class="live-table"><thead><tr>'+
-      ['Personnel ID','Commando #','Name','Rank','Assignment','Billet','Status','Joined','Actions'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
+      ['Personnel ID','Commando #','Name','Rank','Assignment','Billet','Operations','Status','Joined','Actions'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
       (list.length?list.map(p=>'<tr><td>'+esc(p.personnel_number)+'</td><td>'+esc(p.commando_number||'—')+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.rank)+'</td><td>'+esc(assignment(p))+'</td><td>'+
-      esc(personSlot(p)?.title||'—')+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="dossier" data-id="'+esc(p.id)+'">Dossier</button>'+ (canManage(p)?'<button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button>':'')+(command?.membershipButton(p)||'')+'</td></tr>').join(''):
-      '<tr><td colspan="9" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
+      esc(personSlot(p)?.title||'—')+'</td><td>'+esc(p.operation_count??0)+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="dossier" data-id="'+esc(p.id)+'">Dossier</button>'+ (canManage(p)?'<button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button>':'')+(command?.membershipButton(p)||'')+'</td></tr>').join(''):
+      '<tr><td colspan="10" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
   }
   function personnel() {
     return pageHead('Personnel','Community personnel directory.')+
