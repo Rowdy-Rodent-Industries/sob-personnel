@@ -20,9 +20,9 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  function filtered(){const term=memberTerm.trim().toLowerCase();return personnel().filter(p=>{const el=slot(p)?.element_id;return (!group||(group==='unbilleted'?!el:inElement(el,group)))&&(!subgroup||inElement(el,subgroup))&&[p.personnel_number,p.name,p.rank,elementName(el)].join(' ').toLowerCase().includes(term);});}
  function filterControls(){return '<div class="record-filters">'+label('Company / HQ',select('rec-group',groupItems(),group))+label('Element',select('rec-subgroup',subgroupItems(),subgroup))+label('Find personnel','<input id="rec-person-search" type="search" value="'+esc(memberTerm)+'" placeholder="Name or number">')+'</div>';}
  const trainingOrder=['Basic','Core','Specialization','Detachment','Leadership','Additional'];
- const trainingCatalog=()=>[...(data?.catalog||[])].filter(x=>!(/\\bVCT\\b/i.test(x.name)||/\\bVCT\\b/i.test(x.id))).sort((a,b)=>trainingOrder.indexOf(a.category)-trainingOrder.indexOf(b.category)||a.name.localeCompare(b.name));
+ const trainingCatalog=()=>[...(data?.catalog||[])].filter(x=>!(/\\bVCT\\b/i.test(x.name)||/\\bVCT\\b/i.test(x.id))).sort((a,b)=>trainingOrder.indexOf(a.category==='Basic Training'?'Basic':a.category)-trainingOrder.indexOf(b.category==='Basic Training'?'Basic':b.category)||a.name.localeCompare(b.name));
  const trainingSelect=()=>'<select id="rec-catalog">'+trainingOrder.map(cat=>{
-   const options=trainingCatalog().filter(x=>x.category===cat);
+   const options=trainingCatalog().filter(x=>(x.category==='Basic Training'?'Basic':x.category)===cat);
    return options.length?'<optgroup label="'+esc(cat)+'">'+options.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.name)+'</option>').join('')+'</optgroup>':'';
  }).join('')+'</select>';
  const title=()=>({training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment'})[mode];
