@@ -3,34 +3,45 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Special Operations Brigade personnel management prototype">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src https://eszqaaonqtlqsohzscwx.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <meta name="description" content="Special Operations Brigade personnel authentication">
     <title>SOB | Republic Command</title>
-    <link rel="stylesheet" href="assets/css/style.css">
+    <link rel="stylesheet" href="assets/css/auth.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" defer></script>
+    <script src="assets/js/supabase-config.js" defer></script>
+    <script src="assets/js/supabase-auth.js" defer></script>
   </head>
   <body>
-    <div id="app"></div>
-    <dialog id="dialog"></dialog>
-    <div role="status" id="toast"></div>
-
-    <!-- Load catalog and feature definitions before the shared app and startup. -->
-    <script src="assets/js/data.js" defer></script>
-    <script src="assets/js/features/element-picker.js" defer></script>
-    <script src="assets/js/features/callsigns.js" defer></script>
-    <script src="assets/js/features/lifecycle.js" defer></script>
-    <script src="assets/js/features/reserves.js" defer></script>
-    <script src="assets/js/features/compliance.js" defer></script>
-    <script src="assets/js/features/personnel.js" defer></script>
-    <script src="assets/js/features/attendance.js" defer></script>
-    <script src="assets/js/features/records.js" defer></script>
-    <script src="assets/js/features/shops.js" defer></script>
-    <script src="assets/js/features/leaderboard.js" defer></script>
-    <script src="assets/js/features/recruitment.js" defer></script>
-    <script src="assets/js/features/admin.js" defer></script>
-    <script src="assets/js/features/calendar.js" defer></script>
-    <script src="assets/js/features/admin-settings.js" defer></script>
-    <script src="assets/js/features/dashboard.js" defer></script>
-    <script src="assets/js/features/notifications.js" defer></script>
-    <script src="assets/js/app.js" defer></script>
-    <script src="assets/js/events.js" defer></script>
+    <main class="auth-shell">
+      <section class="auth-card" aria-labelledby="auth-title">
+        <header class="auth-brand">
+          <div class="auth-mark" aria-hidden="true">SOB</div>
+          <div><strong>REPUBLIC COMMAND</strong><p>Special Operations Brigade</p></div>
+        </header>
+        <div class="auth-banner" aria-hidden="true"></div>
+        <div class="auth-content">
+          <h1 id="auth-title">Personnel access</h1>
+          <p id="auth-description">Sign in with Discord to verify your account.</p>
+          <p class="auth-status" id="auth-status" role="status" aria-live="polite">Checking authentication…</p>
+          <div id="auth-user" class="auth-user" hidden>
+            <dl>
+              <dt>Signed in as</dt><dd id="auth-name"></dd>
+              <dt>Supabase account ID</dt><dd class="auth-id" id="auth-id"></dd>
+            </dl>
+            <p>Account verification succeeded. Personnel access will be enabled after the next permission update.</p>
+          </div>
+          <div class="auth-actions">
+            <button id="discord-sign-in" type="button" disabled>Sign in with Discord</button>
+            <button id="discord-sign-out" type="button" class="secondary" hidden>Sign out</button>
+          </div>
+          <noscript><p class="auth-status">JavaScript is required for Discord sign-in.</p></noscript>
+        </div>
+        <footer class="auth-footer">
+          <span>Authentication setup · No live personnel data</span>
+          <a href="demo.html" target="_blank" rel="noopener noreferrer">Open fictional frontend demo</a>
+        </footer>
+      </section>
+    </main>
   </body>
 </html>

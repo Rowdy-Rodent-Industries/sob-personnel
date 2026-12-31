@@ -43,7 +43,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 // Load the same scripts in the same order as the actual website.
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'demo.html'), 'utf8');
 for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
   vm.runInContext(fs.readFileSync(path.join(root, src), 'utf8'), ctx, { filename: src });
 }
