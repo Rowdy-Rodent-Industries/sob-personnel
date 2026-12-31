@@ -21,6 +21,7 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  assert.deepEqual(b.calls,['sob_role_portal']);
  assert.equal(b.get('live-navigation').hidden,false);
  assert.match(b.get('live-content').innerHTML,/Supabase snapshot received successfully/);
+ assert.match(b.get('live-content').innerHTML,/homehero/);assert.match(b.get('live-content').innerHTML,/homecard" data-go="orbat"/);assert.match(b.get('live-content').innerHTML,/homecard" data-go="awards"/);assert.match(b.get('live-content').innerHTML,/art-exams/);
  b.go('orbat');
  assert.match(b.get('live-content').innerHTML,/Alor \(Alpha\)/);
  assert.match(b.get('live-content').innerHTML,/live-vacant">Vacant/);
@@ -39,7 +40,7 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  const member={...snapshot,access:{administrator:false,leadership:false,scope_elements:[],scope_roots:[]},personnel:snapshot.personnel.filter(p=>p.status!=='Retired')};
  b=await boot({data:member});
  assert.equal(b.get('nav-dashboard').hidden,true);
- assert.equal(b.get('nav-attendance').hidden,true);
+ assert.equal(b.get('nav-attendance').hidden,true);assert.match(b.get('live-content').innerHTML,/homecard" data-go="attendance"/);assert.doesNotMatch(b.get('live-content').innerHTML,/homecard" data-go="(?:awards|training|assessment|recruitment)"/);
  assert.match(b.get('live-content').innerHTML,/Submit attendance/);
  assert.equal(b.get('nav-roles').hidden,true);
  b.go('personnel');

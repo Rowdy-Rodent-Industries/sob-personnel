@@ -129,3 +129,25 @@
 .live-calendar-day:hover { border-color:#60d9ed; }
 @media(max-width:1050px) { .live-body { grid-template-columns:minmax(0,1fr); } .live-calendar-rail { position:static; padding:0 16px 16px; } }
 @media(max-width:500px) { .live-calendar-day { min-height:45px; padding:4px; } .live-calendar-day span { font-size:9px; } }
+
+/* Live homepage uses the original demo's editable artwork. */
+.live-homehero { min-height:240px; }
+.live-homecards { grid-template-columns:repeat(auto-fit,minmax(218px,1fr)); gap:14px; }
+.live-homecards .homecard { min-height:0; border-radius:7px; }
+.live-homecards .homecard:focus-visible { outline:2px solid var(--cyan); outline-offset:3px; }
+.live-homecards .homeart { height:clamp(105px,12vw,145px); background-size:100% 100%,185% auto; background-position:center,50% 27%; }
+.live-homecards .homeart.art-personnel { background-image:linear-gradient(0deg,#0a192866,transparent),url('../images/home/personnel.webp'); background-position:center,10% 25%; }
+.live-homecards .homeart.art-organization { background-position:center,50% 25%; }
+.live-homecards .homeart.art-leaderboard { background-position:center,80% 24%; }
+.live-homecards .homeart.art-shops { background-position:center,32% 27%; }
+.live-homecards .homeart.art-attendance { background-position:center,0% 25%; }
+.live-homecards .homeart.art-training { background-position:center,95% 26%; }
+.live-homecards .homeart.art-awards { background-position:center,50% 60%; }
+.live-homecards .homeart.art-recruitment { background-position:center,15% 28%; }
+.live-homecards .homeart.art-exams { background-image:linear-gradient(0deg,#0a192866,transparent),url('../images/home/ftx-exams.webp'); background-position:center,72% 26%; }
+.live-homecards .homeart.art-map { background-image:linear-gradient(0deg,#0a192866,transparent),url('../images/home/orbat.webp'); background-position:center,100% 26%; }
+.live-homecards .homecardcopy { padding:12px 14px; }
+.live-homecards .homecardcopy h3 { font-size:18px; }
+.live-homecards .homecardcopy p { margin:5px 0 0; min-height:0; font-size:13px; }
+.live-home-connection { margin:20px 0 5px; }
+@media(max-width:550px){ .live-homehero { min-height:210px; padding:22px; } .live-homecards { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; } .live-homecards .homecardcopy { padding:10px; } .live-homecards .homecardcopy h3 { font-size:16px; } }

@@ -39,3 +39,25 @@
 .attendance-correction,.recruit-settings { border-top:1px solid var(--line); margin-top:16px; padding-top:12px; }
 .attendance-step summary,.recruit-settings summary { cursor:pointer; color:var(--muted); }
 .attendance-step form,.recruit-settings form { margin-top:10px; }
+
+/* Compact ribbon bars: color-coded visual accents, not official medal artwork. */
+.record-award-grid .award-person { padding:12px 14px; }
+.award-person .panelheader { margin-bottom:8px; }
+.award-person .panelheader p { margin:3px 0 0; }
+.award-display { display:grid; gap:9px; }
+.award-group { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; }
+.award-group h4 { flex:0 0 116px; margin:0; color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.035em; }
+.award-badges { display:flex; flex-wrap:wrap; gap:6px; align-items:center; min-width:0; }
+.award-group .award-badges { flex:1 1 180px; }
+.award-badge { --ribbon-a:#c06a58; --ribbon-b:#d6c07c; --ribbon-c:#433c58; display:inline-flex; align-items:center; gap:7px; padding:5px 8px; max-width:100%; min-width:0; border:1px solid #42576a; border-radius:5px; background:linear-gradient(130deg,#26394a,#101f31); color:#eaf1f5; font-size:12px; line-height:1.25; }
+.award-badge-label { overflow-wrap:anywhere; min-width:0; }
+.award-badge-label small { display:block; color:#9fb3c2; font-size:10px; margin-top:2px; }
+.award-emblem { flex:0 0 25px; height:12px; border:1px solid #cfbe89; border-radius:2px; background:linear-gradient(90deg,var(--ribbon-a) 0 23%,var(--ribbon-b) 23% 31%,var(--ribbon-c) 31% 69%,var(--ribbon-b) 69% 77%,var(--ribbon-a) 77% 100%); box-shadow:inset 0 0 0 1px #ffffff22,0 1px 3px #0006; }
+.award-ribbon-1 { --ribbon-a:#305fa5;--ribbon-b:#f1d89e;--ribbon-c:#b84e52; }
+.award-ribbon-2 { --ribbon-a:#386d59;--ribbon-b:#dedbd0;--ribbon-c:#b28b41; }
+.award-ribbon-3 { --ribbon-a:#7c4d9b;--ribbon-b:#c7d6e0;--ribbon-c:#213c69; }
+.award-ribbon-4 { --ribbon-a:#af8433;--ribbon-b:#dbded1;--ribbon-c:#4a654f; }
+.award-ribbon-5 { --ribbon-a:#b33e48;--ribbon-b:#eedfc5;--ribbon-c:#243c50; }
+.award-star { border-color:#927b45; background:#382e20; color:#ffe6ac; }
+.award-star .award-emblem { flex:0 0 17px; height:auto; color:#f9d77f; background:none; border:0; box-shadow:none; font-size:17px; line-height:1; text-align:center; }
+.dossier-awards { gap:8px; }

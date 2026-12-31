@@ -84,11 +84,24 @@
     return '<div class="pagehead"><div><h1>'+esc(title)+'</h1><p class="muted">'+esc(desc)+'</p></div>'+btn('Refresh database','refresh')+'</div>';
   }
   function home() {
-    return '<section class="panel live-hero"><h1>Republic Command</h1><p>Verified member · Live directory</p></section>'+
-      rosterSummary()+
-      panel('Portal access','<p class="muted">ORBAT and Personnel now use the live database. View the organization and community personnel directory.</p><div class="actions">'+
-      '<button type="button" class="btn primary" data-go="my-dossier">My Dossier</button><button type="button" class="btn" data-go="map">Member Map</button><button type="button" class="btn" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button><button type="button" class="btn" data-go="attendance">Submit attendance</button></div>')+
-      panel('Database connection','<p>Supabase snapshot received successfully.</p><p class="small muted">Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>');
+    const cards=[
+      ['orbat','ORBAT','Explore companies, platoons and detachments.','organization'],
+      ['personnel','Personnel','Browse member records and assignments.','personnel'],
+      ['leaderboard','Operation leaderboard','Review operation scores.','leaderboard'],
+      ['shops','S-Shop directory','Find department teams and staff.','shops'],
+      ['attendance',isAttendanceLeader()?'Operations & attendance':'Submit attendance','Review operation rosters and attendance.','attendance'],
+      ['training','Training records','Manage qualifications and completions.','training'],
+      ['assessment','FTX / Exams','Manage field training and exam results.','exams'],
+      ['awards','Awards & decorations','Review and issue service awards.','awards'],
+      ['recruitment','Recruitment','Review applications and onboarding.','recruitment'],
+      ['map','Member Map','Explore the community map.','map']
+    ].filter(([id])=>!modules.includes(id)||allowedModule(id));
+    return '<section class="homehero live-homehero"><div class="hero-copy"><div class="eyebrow">Special Operations Brigade</div><h1>Republic Command</h1><p>Your service record, unit resources and operational information in one place.</p><div class="row">'+
+      '<button type="button" class="btn primary" data-go="my-dossier">My Dossier</button>'+
+      (isLeader()?'<button type="button" class="btn" data-go="dashboard">Command dashboard</button>':'')+'</div></div></section>'+
+      '<section class="home-section"><h2>Personnel resources</h2><div class="grid homecards live-homecards">'+cards.map(([id,title,desc,art])=>
+        '<button type="button" class="homecard" data-go="'+esc(id)+'"><div class="homeart art-'+art+'" aria-hidden="true"></div><div class="homecardcopy"><h3>'+esc(title)+'</h3><p>'+esc(desc)+'</p></div></button>').join('')+
+      '</div></section><p class="small muted live-home-connection">Supabase snapshot received successfully. Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>';
   }
   // Sort by canonical organization names, never by editable callsigns.
   const naturalOrder=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});

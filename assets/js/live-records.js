@@ -61,9 +61,23 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
      (h?'<p>Correcting: '+esc(personName(h.personnel_id))+' · '+esc(h.name)+'</p>':(mode==='assessment'?'<div class="record-filters">'+label('Commando number','<input id="rec-commando" inputmode="numeric" pattern="[0-9]{2,3}" maxlength="3" placeholder="e.g. 42 or 156">')+'<button type="button" class="btn" data-rec-action="select-commando">Add by Commando #</button></div>':'')+filterControls()+'<div id="rec-picker">'+recordsPicker()+'</div>')+
      '<div class="actions"><button class="btn primary" type="submit">'+(h?'Save correction':'Save results')+'</button>'+(h?'<button class="btn" type="button" data-rec-action="cancel-correct">Cancel</button>':'')+'</div></form>');
  }
- function awardRows(){
+  const awardBadge=(name,date='',star=false)=>{
+    const palette=Array.from(String(name)).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)%6;
+    return '<span class="award-badge '+(star?'award-star':'award-ribbon-'+palette)+'"><span class="award-emblem" aria-hidden="true">'+(star?'★':'')+'</span><span class="award-badge-label">'+esc(name)+(date?'<small>'+esc(date)+'</small>':'')+'</span></span>';
+  };
+  function awardRows(){
    const categories=[...new Set(data.catalog.filter(x=>!x.service_months).map(x=>x.category))];
-   return '<div class="record-award-grid">'+(filtered().map(p=>'<article class="record-person"><div class="panelheader"><div><strong>'+esc(p.name)+'</strong><p class="small muted">'+esc(p.personnel_number)+'</p></div><button type="button" class="btn" data-rec-action="award-person" data-id="'+esc(p.id)+'">Issue / edit</button></div><div class="award-categories">'+categories.map(cat=>'<section><h4>'+esc(cat)+'</h4>'+ (data.catalog.filter(x=>x.category===cat&&data.earned.some(q=>q.personnel_id===p.id&&q.id===x.id)).map(x=>'<p>'+esc(x.name)+'</p>').join('')||'<p class="muted small">—</p>')+'</section>') .join('')+'<section><h4>Service Stars</h4>'+((data.service_stars||[]).filter(x=>x.personnel_id===p.id).map(x=>'<p>'+esc(x.name)+'</p>').join('')||'<p class="muted small">—</p>')+'</section></div></article>').join('')||'<p>No matching personnel.</p>')+'</div>';
+   const earnedByPerson=new Map();
+   for(const q of data.earned){if(!earnedByPerson.has(q.personnel_id))earnedByPerson.set(q.personnel_id,new Set());earnedByPerson.get(q.personnel_id).add(q.id);}
+   return '<div class="record-award-grid">'+(filtered().map(p=>{
+     const ids=earnedByPerson.get(p.id)||new Set();
+     const groups=categories.map(cat=>({name:cat,awards:data.catalog.filter(x=>x.category===cat&&!x.service_months&&ids.has(x.id)).map(x=>awardBadge(x.name))})).filter(g=>g.awards.length);
+     const stars=(data.service_stars||[]).filter(x=>x.personnel_id===p.id).map(x=>awardBadge(x.name,'',true));
+     if(stars.length)groups.push({name:'Service Stars',awards:stars});
+     const count=groups.reduce((n,g)=>n+g.awards.length,0);
+     return '<article class="record-person award-person"><div class="panelheader"><div><strong>'+esc(p.name)+'</strong><p class="small muted">'+esc(p.personnel_number)+' · '+count+' award'+(count===1?'':'s')+'</p></div><button type="button" class="btn" data-rec-action="award-person" data-id="'+esc(p.id)+'">Issue / edit</button></div>'+
+       (groups.length?'<div class="award-display">'+groups.map(g=>'<section class="award-group"><h4>'+esc(g.name)+'</h4><div class="award-badges">'+g.awards.join('')+'</div></section>').join('')+'</div>':'<p class="small muted">No awards recorded.</p>')+'</article>';
+   }).join('')||'<p>No matching personnel.</p>')+'</div>';
  }
  function awardForm(){
    if(!awardPerson)return '';

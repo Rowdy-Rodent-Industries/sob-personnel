@@ -11,6 +11,7 @@ const catalogs=[{id:'basic',name:'Basic Training 1',category:'Basic'},{id:'medic
 const mod=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc:x=>String(x??'').replaceAll('<','&lt;'),elementName:x=>x||'',refresh:async()=>{},call:async(module,action,payload)=>{
  calls.push({module,action,payload});
  if(action==='queue')return {command:true,knowledge_base:'https://example.org/docs',applications:[{id:'req',name:'Alice',number:'0001',kind:'New',state:'Pending',confirmed:true},{id:'return',name:'Bob',number:'0002',kind:'Returning',state:'Pending',reference:'123abc456def'}]};
+ if(action==='list'&&payload.mode==='awards')return {allowed:['a','b'],catalog:[{id:'medal1',name:'Republic Cross',category:'Support awards'},{id:'medal2',name:'<Medal>',category:'Performance awards'},{id:'medal3',name:'Other medal',category:'Operational awards'}],earned:[{personnel_id:'a',id:'medal1'},{personnel_id:'a',id:'medal2'}],service_stars:[{personnel_id:'a',name:'One year service star'}],history:[]};
  if(action==='list')return {allowed:['a','b'],catalog:catalogs,earned:[],history:[{id:'h1',personnel_id:'a',catalog_id:'basic',name:'Basic Training 1',result:'Passed',date:'2026-01-01',notes:'History note'}]};
  return {saved:true};
 }});
@@ -25,6 +26,7 @@ const ready=()=>new Promise(r=>setImmediate(r));
  await mod.open('assessment');assert.match(content.innerHTML,/Record result/);
  events.input({target:{id:'rec-history-search',value:'missing'}});assert.match(get('rec-history').innerHTML,/No matching records/);
  await mod.open('awards');assert.match(content.innerHTML,/Issue \/ edit/);
+ assert.match(content.innerHTML,/award-badge award-ribbon-/);assert.match(content.innerHTML,/Republic Cross/);assert.match(content.innerHTML,/&lt;Medal>/);assert.match(content.innerHTML,/award-star/);assert.match(content.innerHTML,/No awards recorded/);assert.doesNotMatch(content.innerHTML,/Operational awards/);
  events.click({target:{closest:()=>({dataset:{recAction:'award-person',id:'a'}})}});
  assert.match(content.innerHTML,/name="award"/);
  await mod.open('recruitment');assert.match(content.innerHTML,/Applications/);assert.match(content.innerHTML,/confirmed eligibility/);assert.match(content.innerHTML,/Open knowledge base/);assert.doesNotMatch(content.innerHTML,/recruit-config/);

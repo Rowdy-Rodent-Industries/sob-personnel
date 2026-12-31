@@ -12,6 +12,10 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
   const body=()=>$('role-dialog-body');
   const panel=(title,html)=>'<section class="panel"><div class="panelheader"><h2>'+esc(title)+'</h2></div>'+html+'</section>';
   const list=(items,fn)=>items?.length?items.map(fn).join(''):'<p class="muted small">No records.</p>';
+  const awardBadge=(name,date='',star=false)=>{
+    const palette=Array.from(String(name)).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)%6;
+    return '<span class="award-badge '+(star?'award-star':'award-ribbon-'+palette)+'"><span class="award-emblem" aria-hidden="true">'+(star?'★':'')+'</span><span class="award-badge-label">'+esc(name)+(date?'<small>'+esc(date)+'</small>':'')+'</span></span>';
+  };
   function close(){epoch++;busy=false;detail=null;roleData=null;personId=null;if(dialog().open)dialog().close();body().innerHTML='';}
   function open(title){close();$('role-dialog-title').textContent=title;body().innerHTML='<p>Loading…</p>';dialog().showModal();return ++epoch;}
   function fail(e,request){if(request===epoch)body().innerHTML='<p class="live-error">'+esc(e.message||'Unable to load.')+'</p>';}
@@ -26,7 +30,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
       body().innerHTML='<p class="muted">'+esc(p.personnel_number)+(p.commando_number?' · Commando #'+esc(p.commando_number):'')+' · '+esc(p.rank)+' · '+esc(p.status)+'</p>'+
         (id===snapshot().access.self?panel('My location','<p class="small muted">Set your optional city for the community map. Your name and dossier details are never shown on map markers.</p><button type="button" class="btn" data-go="map">Edit my map location</button>'):'')+
         panel('Operations attended','<p><strong>'+esc(d.operation_count??0)+'</strong> verified operations attended (Present, Late or Partial).</p>')+
-        panel('Qualifications',rows(d.training,title))+panel('Awards',rows(d.awards,title)+(pathway?.service_stars||[]).map(x=>'<p class="record-chip">'+esc(x)+'</p>').join(''))+
+        panel('Qualifications',rows(d.training,title))+panel('Awards','<div class="award-badges dossier-awards">'+((d.awards||[]).map(x=>awardBadge(x.name,x.date||'')).concat((pathway?.service_stars||[]).map(x=>awardBadge(x,'',true))).join('')||'<p class="muted small">No awards recorded.</p>')+'</div>')+
         (pathway?.spec?panel('Specialization progression · '+pathway.spec,
           (pathway.requirements||[]).map(x=>'<div class="live-seat">'+esc(x.name)+'<span>'+ (x.passed?'Passed':'Pending')+'</span></div>').join('')+
           '<div class="live-seat">'+(pathway.spec==='Warden'?'Billeted into Warden':'Billeted into a squad')+'<span>'+(pathway.billeted?'Complete':'Pending')+'</span></div>'+
