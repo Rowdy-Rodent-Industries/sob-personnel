@@ -8,7 +8,7 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, roleViews, records, attendance, command, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
+  let client, editor, roleViews, records, attendance, command, calendar, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
   const modules=['training','assessment','awards','recruitment'];
@@ -178,7 +178,7 @@
   }
   function unavailable(msg) {
     generation++;
-    command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();
+    calendar?.clear();command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();
     snapshot=null;
     $('live-identity').textContent='';
     navigation.hidden=true;
@@ -187,7 +187,7 @@
   }
   async function load() {
     const request=++generation;
-    command?.reset();snapshot=null;navigation.hidden=true;
+    calendar?.clear();command?.reset();snapshot=null;navigation.hidden=true;
     content.innerHTML=panel('Checking access','<p class="muted">Requesting a verified database snapshot…</p>');
     if(!client){unavailable('Authentication library failed to load. Reload the page.');return;}
     try {
@@ -204,7 +204,7 @@
       snapshot=result.data;
       if(!isAdmin())statusFilter='Current personnel';
       $('live-identity').textContent=isAdmin()?'Administrator':isLeader()?'Leadership':'Member';
-      render();command?.loadInbox();
+      render();command?.loadInbox();calendar?.load();
     } catch {
       if(request!==generation)return;
       unavailable('The database connection could not be verified. No live data was loaded.');
@@ -231,7 +231,7 @@
   });
   $('live-sign-out').addEventListener('click',async()=>{
     if(!client){window.location.href='./';return;}
-    generation++;command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();snapshot=null;navigation.hidden=true;
+    generation++;calendar?.clear();command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();snapshot=null;navigation.hidden=true;
     $('live-identity').textContent='';
     content.innerHTML=panel('Signing out','<p>Clearing the local session…</p>');
     try {const result=await client.auth.signOut({scope:'local'});if(result.error)throw result.error;window.location.href='./';}
@@ -251,7 +251,7 @@
   if(window.SOBLiveRecords)records=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc,elementName,
     call:async(module,action,data)=>{const result=await client.rpc(module==='recruitment'?'sob_recruitment':'sob_records',{p_action:action,p_data:data});
       if(result.error)throw Error(result.error.code==='23505'?'That record is already reserved or exists.':result.error.message||'Database request failed.');return result.data;},refresh:load});
-  if(window.SOBAttendance)attendance=window.SOBAttendance({getSnapshot:()=>snapshot,content,esc,elementName,rpc:async(action,data={})=>{
+  if(window.SOBAttendance)attendance=window.SOBAttendance({getSnapshot:()=>snapshot,content,esc,elementName,onChange:()=>calendar?.load(),rpc:async(action,data={})=>{
     const result=await client.rpc('sob_attendance_portal',{p_action:action,p_data:data});
     if(result.error)throw Error(result.error.message||'Attendance request failed.');return result.data;}});
   if(window.SOBLiveCommand)command=window.SOBLiveCommand({getSnapshot:()=>snapshot,esc,elementName,refresh:load,
@@ -259,6 +259,10 @@
     openDossier:id=>{if(snapshot)roleViews?.dossier(id);},
     go:(next,operationId)=>{if(!snapshot)return;
       if(['home','shops','attendance'].includes(next)||(modules.includes(next)&&allowedModule(next))){selectedOperation=operationId||null;page=next;render();}}
+  });
+  if(window.SOBLiveCalendar)calendar=window.SOBLiveCalendar({getSnapshot:()=>snapshot,esc,
+    rpc:async()=>{const result=await client.rpc('sob_calendar_read');if(result.error)throw Error('Calendar request failed');return result.data;},
+    openRoster:id=>{if(snapshot){selectedOperation=id;page='attendance';render();}}
   });
   load();
 })();
