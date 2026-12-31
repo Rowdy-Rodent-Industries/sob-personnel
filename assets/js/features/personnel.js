@@ -12,8 +12,8 @@ function shopTeamOf(p, shop) {
 }
 
 function roster() {
-  let list = db.people.filter(p => unitMatchesFilter(unitFilter, p.unit, p.squad) && [p.name, p.id, p.rank, p.billet, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()));
-  return head('Personnel directory', 'Search and manage service records.', btn('Add personnel', 'add-person', 'primary', can(perms[0]))) + panel('Personnel records', '<div class="toolbar"><input class="search" id="search" placeholder="Search name, ID, rank or billet" value="' +
+  let list = activePeople().filter(p => unitMatchesFilter(unitFilter, p.unit, p.squad) && [p.name, p.id, p.rank, p.billet, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()));
+  return head('Personnel directory', 'Search and manage service records.', (canManageArchive() ? btn('Archived personnel', 'go:archive') : '') + btn('Add personnel', 'add-person', 'primary', can(perms[0]))) + panel('Personnel records', '<div class="toolbar"><input class="search" id="search" placeholder="Search name, ID, rank or billet" value="' +
   esc(filter) +
   '">' + elementPicker('unit-filter', elementFilterPaths(), unitFilter) +
   '<span class="small muted">' + list.length +
@@ -30,7 +30,9 @@ function roster() {
 
 function dossier() {
   let p = db.people.find(x => x.id === selected) || db.people[0];
-  let at = db.events.map(e => [esc(e.name), esc(e.date), status(e.attendance[p.id] || 'Not recorded')]);
+  if (!canReadDossier(p)) return head('Personnel dossier', 'This archived record is restricted.', btn('Back to directory', 'go:personnel'));
+  const tabs = ['Overview', 'Attendance', 'Training', 'FTX / Exams', 'Awards', 'Operations', ...(canReadServiceHistory(p) ? ['Service history'] : [])];
+  if (!tabs.includes(profileTab)) profileTab = 'Overview';
   let data = profileTab === 'Overview' ?
     table(['Field', 'Record'], [
     ['Personnel ID', esc(p.id)],
@@ -39,8 +41,11 @@ function dossier() {
     ['Billet', esc(p.billet)],
     ...(p.legacyBillet ? [['Previous billet', esc(displayElementPath(p.legacyUnit) + ' · ' + p.legacyBillet)]] : []),
     ['S-Shops', esc(memberships(p).join(', ') || 'None')],
-    ['Demo access role', esc(p.role)]
+    ['Demo access role', esc(p.role)],
+    ...(isArchived(p) ? [['Archived date', esc(p.archive?.date || 'Unknown')],
+      ...(canManageArchive(p) && p.archive?.reason ? [['Archive notes', esc(p.archive.reason)]] : [])] : [])
   ]) :
+    profileTab === 'Service history' ? serviceHistoryView(p) :
     profileTab === 'Training' ?
     table(['Qualification', 'Status'], trainings.map(t => [esc(t), status(p.quals.includes(t) ? 'Qualified' : 'Not qualified')])) :
     profileTab === 'FTX / Exams' ?
@@ -56,13 +61,15 @@ function dossier() {
     String(scoreValue(r))
   ]))) :
     attendanceReport(p);
-  return head('Personnel dossier', 'Individual service record.', btn('Back to directory', 'go:personnel') + btn('Edit record', 'edit:' + p.id, 'primary', personCan(p, perms[0]))) + panel('Service record', '<div class="profilehead"><div class="avatar">' + esc(p.name.slice(0, 2).toUpperCase()) + '</div><div><h1>' + esc(p.name) +
+  return head('Personnel dossier', 'Individual service record.', btn(isArchived(p) && canManageArchive(p) ? 'Back to archive' : 'Back to directory', isArchived(p) && canManageArchive(p) ? 'go:archive' : 'go:personnel') +
+    (isArchived(p) ? (canManageArchive(p) ? btn('Restore member', 'restore-person:' + p.id, 'primary') : '') :
+      btn('Edit record', 'edit:' + p.id, 'primary', personCan(p, perms[0])) + (canManageArchive(p) ? btn('Archive member', 'archive-person:' + p.id) : ''))) + panel('Service record', '<div class="profilehead"><div class="avatar">' + esc(p.name.slice(0, 2).toUpperCase()) + '</div><div><h1>' + esc(p.name) +
   '</h1><p class="muted">' + esc(p.id) +
   ' · ' + esc(p.rank) +
   ' · ' + esc(displayElementLabel(p.unit, p.squad)) +
   '</p></div>' + status(p.status) +
   '</div><div class="grid kpis">' + kpi('Qualifications', p.quals.length, 'Training records') + kpi('Awards', p.awards.filter(a => awardNames.includes(a)).length + serviceStars(p).length, 'Including Service Stars') + kpi('Exams passed', p.exams.length, 'Completed examinations') + kpi('Events present', db.events.filter(e => ['Present', 'Late', 'Partial'].includes(e.attendance[p.id])).length, 'Recorded demo events') +
-  '</div><div class="tabstrip">' + ['Overview', 'Attendance', 'Training', 'FTX / Exams', 'Awards', 'Operations'].map(t => btn(t, 'tab:' + t, profileTab === t ? 'active' : '')).join('') +
+  '</div><div class="tabstrip">' + tabs.map(t => btn(t, 'tab:' + t, profileTab === t ? 'active' : '')).join('') +
   '</div>' + data)
 }
 
@@ -89,7 +96,7 @@ function wardenSlotRows(element, people) {
 
 function org() {
   const group = (unit, squad, title) => {
-    let list = db.people.filter(p => p.unit === unit && (squad === null || p.squad === squad)),
+    let list = activePeople().filter(p => p.unit === unit && (squad === null || p.squad === squad)),
       element = catalog.elements.find(e => e.name === slotElement(unit, squad || '')),
       capacity = element?.capacity;
     const isWarden = unit === 'Warden HQ' || unit.endsWith(' / Warden');
@@ -101,7 +108,7 @@ function org() {
     '</div></details>'
   };
   const company = c => {
-    let children = units.filter(u => u.startsWith(c + ' / ') && u.includes('Platoon')), count = db.people.filter(p => p.unit.startsWith(c + ' / ')).length;
+    let children = units.filter(u => u.startsWith(c + ' / ') && u.includes('Platoon')), count = activePeople().filter(p => p.unit.startsWith(c + ' / ')).length;
     return '<section class="org-company"><div class="org-companyhead"><div><h2>' + esc(c) +
     '</h2><span class="muted small">Company HQ · ' + children.length + ' platoons · Warden</span></div><strong class="orgcount">' + count +
     ' personnel</strong></div>' + group(c + ' / Company HQ', null, 'Company headquarters') + children.map(u => '<div class="org-platoon"><h3>' + esc(displayElementLeaf(u)) + '</h3>' + squadNames.map(s => group(u, s, displayElementLeaf(elementLabel(u,s)))).join('') + '</div>').join('') +
@@ -109,14 +116,14 @@ function org() {
     '</div></section>'
   };
   return head('ORBAT', 'Brigade structure, organized by company, platoon and squad.', hasRole('Administrator') ? btn('Edit callsigns', 'edit-callsigns', 'primary') : '') +
-  '<div class="org-root"><div class="mark">SOB</div><div><h2>Special Operations Brigade</h2><p class="muted">Brigade command</p></div><div class="org-rootcount"><strong>' + db.people.filter(p => p.unit !== 'Unassigned').length +
+  '<div class="org-root"><div class="mark">SOB</div><div><h2>Special Operations Brigade</h2><p class="muted">Brigade command</p></div><div class="org-rootcount"><strong>' + activePeople().filter(p => p.unit !== 'Unassigned').length +
   '</strong><small>Assigned personnel</small></div></div><div class="org-connector"></div><div class="org-hq">' + group('Brigade HQ', null, 'Brigade headquarters') + group('Warden HQ', null, 'Warden headquarters') +
   '</div><div class="org-connector"></div><div class="org-label">Line companies</div><div class="grid org-grid">' + companies.map(company).join('') +
   '</div><div class="org-label" style="margin-top:24px">Unassigned</div>' + group('Unassigned', null, 'Unassigned personnel')
 }
 
 function billets() {
-  return head('Billeting', 'Manage primary appointments and unassigned personnel.', btn('Personnel directory', 'go:personnel')) + panel('Current assignments', table(['Billet', 'Unit', 'Personnel', 'Status', ''], db.people.map(p => [
+  return head('Billeting', 'Manage primary appointments and unassigned personnel.', btn('Personnel directory', 'go:personnel')) + panel('Current assignments', table(['Billet', 'Unit', 'Personnel', 'Status', ''], activePeople().map(p => [
     esc(p.billet),
     esc(displayElementLabel(p.unit, p.squad)),
     link(p),
@@ -142,7 +149,7 @@ function availableBillets(unit, squad, original) {
   let el = catalog.elements.find(e => e.name === slotElement(unit, squad));
   if (!el) return ['Unbilleted'];
   return el.slots.flatMap(slot => {
-    let filled = db.people.filter(p => p !== original && slotElement(p.unit, p.squad) === el.name && slot.billets.includes(p.billet)).length;
+    let filled = activePeople().filter(p => p !== original && slotElement(p.unit, p.squad) === el.name && slot.billets.includes(p.billet)).length;
     return filled < slot.count ? slot.billets : []
   })
 }
@@ -178,7 +185,7 @@ function updateAssignment(path) {
 function editPerson(id) {
   if (!can(perms[0])) return;
   let p = db.people.find(x => x.id === id);
-  if (p && !personCan(p, perms[0])) return;
+  if (p && (isArchived(p) || !personCan(p, perms[0]))) return;
   editingPerson = p;
   let n = p || {
     id: String(Math.max(1000, ...db.people.map(x => Number(String(x.id).split('-').at(-1)) || 0)) + 1),
@@ -205,13 +212,13 @@ function editPerson(id) {
   const assignment = assignmentParts(chosen);
   const billets = availableBillets(assignment.unit, assignment.squad, p);
   modal(p ? 'Edit personnel · ' + p.name : 'Add personnel', fld('Callsign', 'name', n.name) +
-  sel('Rank', 'rank', ranks, n.rank) + elementPicker('person-assignment', paths, chosen, 'assignment', '', {group:'Company / headquarters', detail:'Platoon / squad / HQ'}) +
+  sel('Rank', 'rank', ranks, n.rank) + (p ? sel('Rank change classification', 'rankKind', ['Automatic', 'Promotion', 'Demotion', 'Rank change'], 'Automatic') : '') + elementPicker('person-assignment', paths, chosen, 'assignment', '', {group:'Company / headquarters', detail:'Platoon / squad / HQ'}) +
   '<div class="assignment-grid">' +
   '<label class="field">Billet<select id="person-billet" ' + (!billets.length ? 'disabled' : '') +
   '>' + billetPickerOptions(assignment.unit, assignment.squad, p, n.billet) +
   '</select></label>' +
   '</div><p class="muted small" id="billet-hint">' + esc(billetHint(billets)) +
-  '</p>' + sel('Specialization', 'specialization', catalog.catalogs.specializations, n.specialization || 'Trooper') + sel('Status', 'status', ['Active', 'LOA', 'Reserve', 'Inactive', 'Discharged'], n.status) + fld('Date joined', 'joined', n.joined, 'date') +
+  '</p>' + sel('Specialization', 'specialization', catalog.catalogs.specializations, n.specialization || 'Trooper') + sel('Status', 'status', ['Active', 'LOA', 'Reserve', 'Inactive'], n.status) + fld('Date joined', 'joined', n.joined, 'date') +
   '<fieldset class="shop-checkboxes"><legend>S-Shops</legend><p class="muted small">Select all departments this member belongs to.</p><div class="shop-options">' + shops.map((shop, i) => '<label class="checkrow"><input type="checkbox" name="shop' + i + '" ' + (memberships(n).includes(shop) ? 'checked' : '') + '>' + esc(shop) +
   '</label>').join('') +
   '</div></fieldset>' + (hasRole('Administrator') ?
@@ -237,6 +244,7 @@ function editPerson(id) {
       toast('Discord ID already assigned.');
       return false
     }
+    if (!['Active', 'LOA', 'Reserve', 'Inactive'].includes(f.status)) return false;
     n.shops = shops.filter((shop, i) => f['shop' + i]);
     n.shopAssignments ??= {};
     for (let shop of Object.keys(n.shopAssignments)) if (!n.shops.includes(shop)) delete n.shopAssignments[shop];
@@ -246,10 +254,14 @@ function editPerson(id) {
       delete f.role;
       if (!p) n.discordId = ''
     }
+    const rankKind = f.rankKind;
+    delete f.rankKind;
+    const before = p ? serviceSnapshot(p) : null;
     const oldRank = n.rank;
     Object.assign(n, f, {unit, squad, billet});
     if (p && oldRank !== n.rank) notifyMember(n, 'Rank updated', oldRank + ' → ' + n.rank, 'Overview');
     if (!p) db.people.push(n);
+    recordPersonnelChanges(n, before, rankKind);
     save((p ? 'Updated ' : 'Added ') + n.id + ' · ' + n.name)
   })
 }

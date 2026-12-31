@@ -309,6 +309,7 @@ function initializeRecordMetadata() {
 
 if (db.adminCatalog) applyAdminCatalog(db.adminCatalog);
 upgrade();
+initializeLifecycle();
 db.elementCallsigns ??= {};
 db.notifications ??= [];
 db.notificationReads ??= {};
@@ -387,7 +388,7 @@ const nav = [
 // ---- Navigation and permissions ----
 
 function access(p) {
-  return communityPages.includes(p) || (p === 'apply' && role === 'Applicant') || (['dashboard', 'attendance', 'exams', 'awards', 'billets'].includes(p) && hasRole('Leadership')) || (p === 'training' && hasRole('Trainer')) || (p === 'recruitment' && hasRole('Recruiter')) || (['admin', 'calendar-admin'].includes(p) && hasRole('Administrator'))
+  return (p === 'archive' && canManageArchive()) || communityPages.includes(p) || (p === 'apply' && role === 'Applicant') || (['dashboard', 'attendance', 'exams', 'awards', 'billets'].includes(p) && hasRole('Leadership')) || (p === 'training' && hasRole('Trainer')) || (p === 'recruitment' && hasRole('Recruiter')) || (['admin', 'calendar-admin'].includes(p) && hasRole('Administrator'))
 }
 
 function elementWithin(unit, squad, scope = scopeUnit) {
@@ -410,6 +411,7 @@ function personCan(p, permission) {
 const labels = {
   ...Object.fromEntries(nav.flatMap(g => g[1].map(([id,, n]) => [id, n]))),
   profile: 'My dossier',
+  archive: 'Archived personnel',
   billets: 'Billeting',
   apply: 'Application'
 };
@@ -421,6 +423,7 @@ function can(p) {
 // ---- Persistence and navigation ----
 
 function save(message) {
+  initializeLifecycle();
   if (message) db.log.unshift({text: message + ' · ' + role, actor: role === 'Applicant' ? 'Applicant (demo)' : viewer()?.name || role, date: new Date().toLocaleString()});
   localStorage.setItem('sob-demo-v1', JSON.stringify(db));
   render();
@@ -513,7 +516,7 @@ const table = (heads, rows) => '<div class="tablewrap"><table><thead><tr>' + hea
 '</tbody></table>' + (!rows.length ? '<div class="empty">No matching records.</div>' : '') +
 '</div>';
 
-const link = p => '<button class="linkbtn" data-act="dossier:' + p.id + '">' + esc(p.name) + ' <span class="muted small">' + esc(p.id) +
+const link = p => !canReadDossier(p) ? esc(p.name) + ' · ' + esc(p.id) : '<button class="linkbtn" data-act="dossier:' + p.id + '">' + esc(p.name) + ' <span class="muted small">' + esc(p.id) +
 '</span></button>';
 
 const kpi = (l, v, f) => '<div class="kpi"><div class="label">' + esc(l) + '</div><div class="value">' + esc(v) + '</div><div class="foot">' + esc(f) +
@@ -571,6 +574,7 @@ const views = {
   home,
   dashboard,
   personnel: roster,
+  archive: archiveDirectory,
   profile: dossier,
   organization: org,
   billets,
@@ -602,7 +606,7 @@ function render() {
   '</span>' + label +
   '</button>').join('') +
   '</nav>').join('') +
-  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.1.1</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
+  '<div class="sidebottom"><b>● Demo environment</b><br>Local fictional records · v1.2</div></aside><main><header class="topbar"><div class="row"><button class="btn menu" data-act="menu" aria-label="Open navigation">☰</button><span class="crumb">COMMAND / <b>' + esc(labels[page]) +
   '</b></span></div><div class="account"><div class="avatar">CT</div><div class="identity"><strong>' + esc(viewer()?.name || 'Demo operator') +
   ' (demo)</strong><small>' + esc(role) +
   ' access</small></div>' + (role === 'Applicant' ?
@@ -636,8 +640,8 @@ const fld = (label, name, val = '', type = 'text') => '<label class="field">' + 
 const sel = (label, name, items, v) => '<label class="field">' + esc(label) + '<select name="' + name + '">' + option(items, v) + '</select></label>';
 
 const personSel = (id) => {
-  let p = db.people.find(p => p.id === id) || db.people[0];
-  return sel('Personnel', 'person', db.people.map(p => p.id + ' · ' + p.name), p.id + ' · ' + p.name)
+  let p = activePeople().find(p => p.id === id) || activePeople()[0];
+  return sel('Personnel', 'person', activePeople().map(p => p.id + ' · ' + p.name), p ? p.id + ' · ' + p.name : '')
 };
 
 const personFrom = f => db.people.find(p => p.id === f.person.split(' · ')[0]);

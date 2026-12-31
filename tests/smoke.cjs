@@ -498,6 +498,41 @@ assert.match(dialog.innerHTML,/Demo applicant/);
 assert.doesNotMatch(dialog.innerHTML,/999999999999999999/);
 run("role='Member';save()");
 assert.ok(run("JSON.parse(localStorage.getItem('sob-demo-v1')).adminCatalog.companies.some(c=>c.name==='Demo Company')"));
+// Lifecycle: preserve history and identity, release billets, enforce scope, restore safely.
+run("role='Administrator';scopeUnit='Brigade HQ';let former=activePeople().find(p=>p.unit.includes('Alpha Test Platoon')&&p.billet!=='Unbilleted');let prior=serviceSnapshot(former);let oldEvents=JSON.stringify(db.events);let oldScores=JSON.stringify(db.operationScores);let oldQualifications=JSON.stringify(former.quals);let oldAwards=JSON.stringify(former.awards);");
+assert.ok(run("former.serviceHistory.some(r=>r.kind==='Enlistment')"));
+run("former.rank='Trooper';recordPersonnelChanges(former, prior, 'Demotion');former.rank=prior.rank");
+assert.ok(run("former.serviceHistory.some(r=>r.kind==='Demotion')"));
+run("archivePersonModal(former.id)");
+assert.match(dialog.innerHTML,/Archive member/);
+submit({disposition:'Retired',reason:'Private lifecycle test'});
+assert.ok(run("isArchived(former)&&former.status==='Retired'"));
+assert.ok(run("!activePeople().includes(former)"));
+assert.equal(run("JSON.stringify(db.events)"),run("oldEvents"));
+assert.equal(run("JSON.stringify(db.operationScores)"),run("oldScores"));
+assert.equal(run("JSON.stringify(former.quals)"),run("oldQualifications"));
+assert.equal(run("JSON.stringify(former.awards)"),run("oldAwards"));
+assert.ok(run("availableBillets(former.unit,former.squad).includes(former.billet)"));
+assert.ok(run("!requiredForDay(former,'Saturday')"));
+run("go('archive')");
+assert.match(app.innerHTML,/Archived personnel/);
+assert.ok(app.innerHTML.includes(run("former.name")));
+run("selected=former.id;page='profile';profileTab='Service history';render()");
+assert.match(app.innerHTML,/Private lifecycle test/);
+run("role='Member';setDemoViewer(db.people.find(p=>p.id!==former.id).id);render()");
+assert.match(app.innerHTML,/archived record is restricted/);
+assert.equal(run("access('archive')"),false);
+assert.equal(run("restorePerson(former)"),false);
+run("role='Leadership';scopeUnit='Kilo Company'");
+assert.equal(run("canManageArchive(former)"),false);
+assert.equal(run("restorePerson(former)"),false);
+run("role='Administrator';scopeUnit='Brigade HQ';let originalSlot=catalog.elements.find(e=>e.name===slotElement(former.unit,former.squad)).slots.find(s=>s.billets.includes(former.billet));let placeholders=[];while(availableBillets(former.unit,former.squad).includes(former.billet)){let placeholder={...structuredClone(former),id:'life-test-'+placeholders.length,name:'Replacement',status:'Active',archive:undefined};db.people.push(placeholder);placeholders.push(placeholder)}");
+assert.equal(run("restorePerson(former)"),true);
+assert.equal(run("former.billet"),'Unbilleted');
+assert.equal(run("former.status"),'Active');
+assert.ok(run("former.serviceHistory.some(r=>r.kind==='Restored to service')"));
+assert.ok(run("former.serviceHistory.some(r=>r.privateNote==='Private lifecycle test')"));
+run("db.people=db.people.filter(p=>!placeholders.includes(p));archivePerson(former,'Discharged','Persistence test');save()");
 // New script context restores the saved catalog before personnel migration.
 const reload = vm.createContext({...ctx});
 for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
@@ -506,5 +541,6 @@ for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
 assert.equal(vm.runInContext("db.people[1].rank",reload),'Demo Senior Specialist');
 assert.ok(vm.runInContext("companies.includes('Demo Company') && units.includes('Arca Company / Alpha Test Platoon')",reload));
 assert.equal(vm.runInContext("elementCallsign('Arca Company / Alpha Test Platoon / Squad 4')",reload),'Corsair');
+assert.ok(vm.runInContext("db.people.some(p=>p.archive?.reason==='Persistence test'&&p.serviceHistory.some(r=>r.kind==='Restored to service'))",reload));
 
-console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication, persistent calendar rail, admin catalog/organization persistence, scoped dashboard, private notifications, dependent element selectors and persistent callsigns.');
+console.log('PASS: awards and training no-scroll layouts, separate FTX history search, CO/XO and company staff billets, date-based attendance, guests, warning indicator, multi-shop memberships and teams, role restriction, ORBAT, Warden HQ and section capacity, batch training notes, leaderboard, calendar visibility, recurring events, attendance links, public export, external import deduplication, persistent calendar rail, admin catalog/organization persistence, scoped dashboard, private notifications, dependent element selectors and persistent callsigns, personnel lifecycle, restricted archives, vacant billet restoration and archive persistence.');

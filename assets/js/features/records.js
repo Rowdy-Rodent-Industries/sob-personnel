@@ -25,7 +25,7 @@ function dossierExamView(p) {
 }
 
 function peopleFilter() {
-  return db.people.filter(p => unitMatchesFilter(unitFilter, p.unit, p.squad) && [p.name, p.id, p.rank, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()))
+  return activePeople().filter(p => unitMatchesFilter(unitFilter, p.unit, p.squad) && [p.name, p.id, p.rank, displayElementLabel(p.unit,p.squad)].join(' ').toLowerCase().includes(filter.toLowerCase()))
 }
 
 function recordToolbar(list) {
@@ -96,7 +96,7 @@ function renderRecordPeople(kind, selection, allowed) {
   const el = $('#' + kind + '-person-list');
   if (!el) return;
   const query = ($('#' + kind + '-person-search')?.value || '').toLowerCase().trim();
-  const people = db.people.filter(p => allowed(p) && unitMatchesFilter(recordElementFilters[kind], p.unit, p.squad) &&
+  const people = activePeople().filter(p => allowed(p) && unitMatchesFilter(recordElementFilters[kind], p.unit, p.squad) &&
     [p.name, p.id, p.rank, displayElementLabel(p.unit, p.squad)].join(' ').toLowerCase().includes(query));
   el.innerHTML = people.map(p =>
     '<label class="checkrow person-choice"><input type="checkbox" data-' + kind + '-person="' +
@@ -133,7 +133,7 @@ function trainingModal() {
     fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
     '<label class="field">Notes<textarea name="notes" rows="4" placeholder="Optional feedback or observations…"></textarea></label>', f => {
       if (!can(perms[2])) return false;
-      const people = db.people.filter(p => selectedTrainingPeople.has(p.id));
+      const people = activePeople().filter(p => selectedTrainingPeople.has(p.id));
       if (!people.length) {
         toast('Select at least one member.');
         return false;
@@ -159,7 +159,7 @@ function examModal() {
   recordElementFilters.exam = 'All units';
   modal('Record FTX / exam result', recordPersonPicker('exam') + sel('Event / exam', 'type', tracks.flatMap(t => [t.ftx, t.exam])) + sel('Result', 'result', ['Passed', 'Failed', 'Incomplete']) + fld('Date', 'date', new Date().toISOString().slice(0, 10), 'date') +
   '<label class="field">Notes<textarea name="notes" rows="4" placeholder="Performance, feedback, retest requirements…"></textarea></label>', f => {
-    let people = db.people.filter(p => selectedExamPeople.has(p.id) && within(p));
+    let people = activePeople().filter(p => selectedExamPeople.has(p.id) && within(p));
     if (!people.length) {
       toast('Select at least one member.');
       return false
@@ -190,6 +190,8 @@ function tagList(values) {
 }
 
 function serviceStars(p, now = new Date()) {
+  if (p.archive?.serviceStars) return [...p.archive.serviceStars];
+  if (p.archive?.date) now = new Date(p.archive.date + 'T23:59:59');
   if (!p.joined) return [];
   const start = new Date(p.joined + 'T00:00:00');
   if (Number.isNaN(+start)) return [];
@@ -202,7 +204,7 @@ function serviceStars(p, now = new Date()) {
 }
 
 function awardEditor(p) {
-  if (!personCan(p, perms[4])) return;
+  if (isArchived(p) || !personCan(p, perms[4])) return;
   modal('Edit awards · ' + p.name, '<p class="muted">Tick all awards earned by this member. Service Stars are computed from the date joined.</p><div class="award-check-grid">' +
   awardGroups.map(g => '<fieldset><legend>' + esc(g.name) + '</legend>' + g.values.map(a => '<label class="checkrow award-choice"><input type="checkbox" name="award' + awardNames.indexOf(a) + '" ' + (p.awards.includes(a) ? 'checked' : '') +
   '>' + esc(a) +

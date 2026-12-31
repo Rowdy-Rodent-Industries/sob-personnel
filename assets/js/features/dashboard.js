@@ -28,7 +28,7 @@ function dashboardElementMatches(scope, name) {
 function dashboardMetrics(scope) {
   // Only authorized scopes are derived, even if an invalid selector is supplied.
   if (!dashboardScopes().includes(scope)) throw Error('Dashboard jurisdiction required.');
-  const people = db.people.filter(p => dashboardScopeMatches(scope, p.unit, p.squad));
+  const people = activePeople().filter(p => dashboardScopeMatches(scope, p.unit, p.squad));
   const roster = people.filter(p => !['Inactive', 'Discharged'].includes(p.status));
   const elements = catalog.elements.filter(e => dashboardElementMatches(scope, e.name));
   const capacity = elements.reduce((n, e) => n + e.capacity, 0);

@@ -51,6 +51,8 @@ document.addEventListener('click', e => {
     profileTab = v;
     render()
   } else if (a === 'edit' || a === 'add-person') editPerson(v);
+  else if (a === 'archive-person') archivePersonModal(v);
+  else if (a === 'restore-person') restorePersonModal(v);
   else if (a === 'score-mode') {
     scoreMode = v;
     filter = '';
@@ -105,7 +107,7 @@ document.addEventListener('click', e => {
     save((a === 'submit-attendance' ? 'Submitted ' + (global ? 'operation' : 'element') + ' attendance for' : 'Saved draft for') + ' ' + eventLabel(ev))
   } else if (a === 'edit-training' && can(perms[2])) {
     let p = db.people.find(x => x.id === v);
-    if (!p) return;
+    if (!p || isArchived(p)) return;
     modal('Edit qualifications · ' + p.name, trainings.map((t, i) => '<label class="checkrow"><input type="checkbox" name="q' + i + '" ' + (p.quals.includes(t) ? 'checked' : '') + '>' + esc(t) +
     '</label>').join(''), f => {
       const previous = [...p.quals];
@@ -133,7 +135,7 @@ document.addEventListener('click', e => {
     let p = db.people.find(x => x.id === v);
     if (p) awardEditor(p)
   } else if (a === 'qualified' || a === 'recipients') {
-    let list = db.people.filter(p => (a === 'qualified' ? p.quals : p.awards).includes(v));
+    let list = activePeople().filter(p => (a === 'qualified' ? p.quals : p.awards).includes(v));
     let d = $('#dialog');
     d.innerHTML = '<div class="row between"><h2>' + esc(v) + '</h2>' + btn('Close', 'close-modal') + '</div>' + table(['Personnel', 'Rank'], list.map(p => [esc(p.id + ' · ' + p.name), esc(p.rank)]));
     d.showModal()

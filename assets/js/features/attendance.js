@@ -12,7 +12,7 @@ function scheduledDay(unit) {
 }
 
 function requiredForDay(p, day, unit = p.unit, billet = p.billet) {
-  return (unit === 'Brigade HQ' || (!!dayCompany(day) && scheduledDay(unit) === day)) && billet !== 'Unbilleted' && !['Inactive', 'Discharged'].includes(p.status)
+  return !isArchived(p) && (unit === 'Brigade HQ' || (!!dayCompany(day) && scheduledDay(unit) === day)) && billet !== 'Unbilleted' && !['Inactive', 'Discharged'].includes(p.status)
 }
 
 function eventLabel(e) {
@@ -108,6 +108,7 @@ function syncRoster(e, rows) {
   }
   for (let row of rows) {
     let p = db.people.find(p => p.discordId === String(row.discordId));
+    if (isArchived(p) && !Object.hasOwn(e.attendance, p.id) && (!p.archive?.date || e.date >= p.archive.date)) continue;
     if (e.scheduled[p.id] || ['Signed up', 'Tentative'].includes(row.signup) || Object.hasOwn(e.attendance, p.id)) {
       let wasPresent = Object.hasOwn(e.attendance, p.id);
       addRosterRow(e, p, false, row.signup, 'Raid-Helper import');
@@ -170,7 +171,7 @@ function attendance() {
     let p = db.people.find(x => x.id === id);
     if (!p) return [esc(id), '—', '—', '—', '—', '—'];
     return [
-      link(p),
+      link(p) + (isArchived(p) ? '<br><small class="muted">Archived member</small>' : ''),
       esc(displayElementLabel(e.originalUnits[id] || p.unit, e.originalSquads[id])),
       e.scheduled[id] ? esc(e.dayBillets[id] || 'Assigned') + '<br>' + status('Scheduled') : status('Additional'),
       status(e.signups[id]) + '<br><span class="small muted">' + esc(e.sources[id]) + '</span>',
@@ -190,7 +191,7 @@ function attendance() {
 function demoSync() {
   if (!can(perms[1])) return;
   let e = currentEvent(),
-    rows = db.people.filter(p => p.discordId && (e.scheduled[p.id] || db.people.indexOf(p) % 5 === 0)).map((p, i) => ({discordId: p.discordId, signup: ['Signed up', 'Signed up', 'Tentative', 'Declined', 'No response'][i % 5]}));
+    rows = activePeople().filter(p => p.discordId && (e.scheduled[p.id] || db.people.indexOf(p) % 5 === 0)).map((p, i) => ({discordId: p.discordId, signup: ['Signed up', 'Signed up', 'Tentative', 'Declined', 'No response'][i % 5]}));
   syncRoster(e, rows);
   save('Simulated Raid-Helper refresh for ' + eventLabel(e))
 }
@@ -213,7 +214,7 @@ function attendanceReport(p) {
 
 function importModal() {
   let e = currentEvent();
-  let example = db.people.filter(p => !e.scheduled[p.id]).slice(0, 3).map(p => ({discordId: p.discordId, signup: 'Signed up'}));
+  let example = activePeople().filter(p => !e.scheduled[p.id]).slice(0, 3).map(p => ({discordId: p.discordId, signup: 'Signed up'}));
   modal('Import Raid-Helper sign-ups', '<p class="muted">Paste a normalized JSON array of Discord IDs as strings and RSVP values. This does not connect to Discord. Demo examples use fictional IDs.</p><label class="field">Sign-ups JSON<textarea name="json" rows="9" required>' +
   esc(JSON.stringify(example, null, 2)) +
   '</textarea></label><p class="small muted">Allowed values: Signed up, Tentative, Declined, No response. Unknown IDs are rejected for review.</p>', f => {
@@ -230,7 +231,7 @@ function importModal() {
 }
 
 function addAttendanceModal() {
-  let e = currentEvent(), people = db.people.filter(p => !Object.hasOwn(e.attendance, p.id));
+  let e = currentEvent(), people = db.people.filter(p => (!isArchived(p) || (p.archive?.date && e.date < p.archive.date)) && !Object.hasOwn(e.attendance, p.id));
   if (!people.length) {
     toast('All personnel are already on the roster.');
     return
@@ -241,7 +242,7 @@ function addAttendanceModal() {
   modal('Add walk-in personnel', sel('Personnel', 'person', people.map(p => p.id + ' · ' + p.name)) +
     elementPicker('walk-in-element', paths, preferred, 'actual', 'elementPath', {group:'Actual company / HQ', detail:'Actual element'}), f => {
     const p = personFrom(f);
-    if (!p || !attendanceAssignmentPaths(e).includes(f.elementPath)) {
+    if (!p || (isArchived(p) && (!p.archive?.date || e.date >= p.archive.date)) || !attendanceAssignmentPaths(e).includes(f.elementPath)) {
       toast('Select a valid operating element.');
       return false;
     }

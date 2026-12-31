@@ -20,7 +20,7 @@ function admin() {
   '</select></label><p class="muted small">Change roles to test which editing actions are available. No Discord account is accessed.</p><div class="actions">' + btn('Login mockup', 'logout') +
   '</div>') +
   '</div>' + panel('Discord identity mapping', '<p class="muted">Administrator-only interface. Fictional Discord IDs match sign-ups to personnel.</p>' +
-  table(['Personnel', 'Discord user ID', ''], db.people.map(p => [link(p), esc(p.discordId || 'Not linked'), btn('Edit', 'edit:' + p.id)]))) +
+  table(['Personnel', 'Discord user ID', ''], db.people.map(p => [link(p), esc(p.discordId || 'Not linked'), (isArchived(p) ? btn('Restore', 'restore-person:' + p.id) : btn('Edit', 'edit:' + p.id))]))) +
   '<div style="margin-top:18px">' + adminAuditPanel() +
   '</div>'
 }
