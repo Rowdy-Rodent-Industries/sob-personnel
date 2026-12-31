@@ -59,19 +59,35 @@
       '<button type="button" class="btn primary" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button><button type="button" class="btn" data-go="attendance">Submit attendance</button></div>')+
       panel('Database connection','<p>Supabase snapshot received successfully.</p><p class="small muted">Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>');
   }
+  // Sort by canonical organization names, never by editable callsigns.
+  const naturalOrder=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+  function elementPriority(e) {
+    if(e.kind==='headquarters') return 0;
+    if(e.kind==='warden') return 4;
+    if(e.kind==='platoon') return /^(alpha|bravo|charlie)(?:[ -]|$)/i.test(e.name)?1:2;
+    return 3;
+  }
+  function billetPriority(s) {
+    const title=s.title.toLowerCase();
+    if(/\bco$|^squad lead$|^section lead$/.test(title))return 0;
+    if(/\bxo$|^2ic$/.test(title))return 1;
+    if(title==='3ic')return 2;
+    if(title==='trooper')return 3;
+    return 4;
+  }
   function orgNode(e,seen=new Set(),open=false) {
     if(seen.has(e.id)) return '';
     const next=new Set(seen);next.add(e.id);
-    const children=snapshot.elements.filter(x=>x.parent_id===e.id);
-    const seats=snapshot.billet_slots.filter(s=>s.element_id===e.id);
+    const children=snapshot.elements.filter(x=>x.parent_id===e.id).sort((a,b)=>elementPriority(a)-elementPriority(b)||naturalOrder(a.name,b.name));
+    const seats=snapshot.billet_slots.filter(s=>s.element_id===e.id).sort((a,b)=>billetPriority(a)-billetPriority(b)||naturalOrder(a.title,b.title)||a.seat_number-b.seat_number);
     const occupied=seats.filter(s=>currentPeople().some(p=>p.billet_slot_id===s.id)).length;
     const title=e.callsign?e.callsign+' ('+e.name+')':e.name;
     return '<details class="live-org-node" '+(open?'open':'')+'><summary><strong>'+esc(title)+'</strong>'+
       '<small class="muted">'+(seats.length?occupied+' / '+seats.length+' filled':children.length+' elements')+'</small></summary>'+
       '<div class="live-org-children">'+seats.map(s=>{
         const p=currentPeople().find(p=>p.billet_slot_id===s.id);
-        return '<div class="live-seat"><span>'+esc(s.title)+(seats.filter(x=>x.title===s.title).length>1?' '+s.seat_number:'')+'</span>'+
-          (p?'<strong>'+esc(p.name)+'</strong>':'<small>Vacant</small>')+'</div>';
+        return '<div class="live-seat'+(p?'':' vacant-seat')+'"><span>'+esc(s.title)+(seats.filter(x=>x.title===s.title).length>1?' '+s.seat_number:'')+'</span>'+
+          (p?'<strong>'+esc(p.name)+'</strong>':'<small class="live-vacant">Vacant</small>')+'</div>';
       }).join('')+children.map(c=>orgNode(c,next,c.kind==='headquarters')).join('')+'</div></details>';
   }
   function orbat() {
@@ -139,7 +155,7 @@
     const scope=snapshot.access.scope_roots||[];
     const count=currentPeople().filter(p=>canManage(p)).length;
     return pageHead('Leadership dashboard','Your authorized personnel scope.')+(command?.dashboardShell()||'')+
-      '<div class="live-kpis">'+kpi('Personnel in scope',count)+kpi('Assigned scopes',isAdmin()?'All':scope.length)+'</div>'+
+      (command?'':'<div class="live-kpis">'+kpi('Personnel in scope',count)+kpi('Assigned scopes',isAdmin()?'All':scope.length)+'</div>')+
       (isAdmin()||snapshot.access.brigade?panel('Sign-up compliance','<button class="btn primary" data-go="strikes">Open brigade strike register</button>'):'')+
       panel('Jurisdiction',isAdmin()?'<p>All brigade elements.</p>':scope.map(id=>'<p>'+esc(elementName(id)==='—'?'Brigade':elementName(id))+'</p>').join(''))+
       panel('Personnel in scope','<div class="toolbar"><label>Search <input class="live-search" id="live-search" value="'+esc(query)+'" placeholder="Name or number"></label>'+filters()+'</div><div id="live-personnel-results">'+personnelRows(true)+'</div>');
