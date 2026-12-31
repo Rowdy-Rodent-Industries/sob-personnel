@@ -16,6 +16,59 @@ const defaults = {
   absence:'Declined',absent:'Declined',declined:'Declined',no:'Declined','not attending':'Declined',
   'no response':'No response'
 };
+// Exact SOB template emoji names; all three companies share the same RSVP rules.
+// A reaction never sets actual attendance or changes a member's billet.
+const attendingLabels = [
+  'Control', 'Alor', 'Jaro', 'Solus', 'Tome',
+  'Zulu_Command', 'Zulu_1', 'Zulu_2', 'Zulu_3', 'Zulu_4',
+  'Alpha_Command', 'Alpha_1', 'Alpha_2', 'Alpha_3', 'Alpha_4',
+  'Sierra_Command', 'Sierra_1', 'Sierra_2', 'Sierra_3', 'Sierra_4',
+  'Bravo_Command', 'Bravo_1', 'Bravo_2', 'Bravo_3', 'Bravo_4',
+  'Echo_Command', 'Echo_1', 'Echo_2', 'Echo_3', 'Echo_4',
+  'Charlie_Command', 'Charlie_1', 'Charlie_2', 'Charlie_3', 'Charlie_4',
+  'Warden', 'Reservist', 'Reservists', 'Unbilleted', 'Late'
+];
+function normalizeLabel(value) {
+  if (typeof value !== 'string') return '';
+  let label = value.normalize('NFKC').trim().toLowerCase();
+  const emoji = label.match(/^<a?:([a-z0-9_]+):[0-9]{17,20}>$/);
+  if (emoji) label = emoji[1];
+  else if (/^:[a-z0-9_]+:$/.test(label)) label = label.slice(1,-1);
+  // Accept equivalent spelling such as Zulu_Command, Zulu Command and ZuluCommand.
+  return label.replace(/[\s_-]+/g,'');
+}
+function buildStatusMap(custom) {
+  const map = Object.create(null);
+  for (const [k,v] of Object.entries(defaults)) map[normalizeLabel(k)] = v;
+  for (const name of attendingLabels) map[normalizeLabel(name)] = 'Signed up';
+  for (const [k,v] of Object.entries(custom)) {
+    const key = normalizeLabel(k);
+    if (!key || !valid.has(v)) throw Error('Invalid configured RSVP status');
+    // Protect the unit's explicitly agreed classifications from stale overrides.
+    if (Object.hasOwn(map,key) && map[key] !== v) throw Error('Configured RSVP status conflicts with a built-in label');
+    map[key] = v;
+  }
+  return map;
+}
+function responseFor(signup,map) {
+  const lookup = value => map[normalizeLabel(value)];
+  const status = lookup(signup.status);
+  const chosen = signup.className ?? signup.class_name ?? signup.class;
+  const button = lookup(chosen);
+  // A supplied but unknown class cannot be treated as attending based on
+  // a generic Accepted status. Numeric status metadata can accompany a class.
+  if (chosen != null && chosen !== '' && !button) throw Error('Unknown RSVP label; configure RAID_HELPER_STATUS_MAP');
+  if (typeof signup.status === 'string' && signup.status.trim() && !status && !/^\d+$/.test(signup.status.trim())) throw Error('Unknown RSVP label; configure RAID_HELPER_STATUS_MAP');
+  if (status === 'No response' || button === 'No response') {
+    if ((status && status !== 'No response') || (button && button !== 'No response')) throw Error('Conflicting RSVP labels');
+    return 'No response';
+  }
+  // Explicit absence or tentative status wins over a generic attending class.
+  if (status === 'Declined' || button === 'Declined') return 'Declined';
+  if (status === 'Tentative' || button === 'Tentative') return 'Tentative';
+  if (status === 'Signed up' || button === 'Signed up') return 'Signed up';
+  throw Error('Unknown RSVP label; configure RAID_HELPER_STATUS_MAP');
+}
 function time(value) {
   if(typeof value==='number'||(typeof value==='string'&&/^\d{10,13}$/.test(value))){
     const n=Number(value);return new Date(n<1e12?n*1000:n);
@@ -33,18 +86,13 @@ export function normalize(raw,attachment,guildId,custom={},now=new Date()) {
   if(!Number.isFinite(+start)||easternDate(start)!==attachment.date)throw Error('Export operation date missing or mismatched');
   const entries=event.signUps??event.signups??event.sign_ups;
   if(!Array.isArray(entries)||entries.length>1500)throw Error('Invalid or incomplete RSVP export');
-  const map={...defaults};
-  for(const [k,v] of Object.entries(custom)){if(!valid.has(v))throw Error('Invalid configured RSVP status');map[k.trim().toLowerCase()]=v;}
+  const map=buildStatusMap(custom);
   const seen=new Set();
   const rows=entries.map(s=>{
     const discord_id=s.userId??s.user_id??s.discordId??s.discord_id??s.user?.id;
     if(!snowflake(discord_id)||seen.has(discord_id))throw Error('Invalid or duplicate Discord identity');
     seen.add(discord_id);
-    // Class name represents the chosen button for custom templates; explicit
-    // status takes precedence if the export provides it.
-    const label=s.status??s.className??s.class_name??s.class;
-    if(typeof label!=='string'||!Object.hasOwn(map,label.trim().toLowerCase()))throw Error('Unknown RSVP label; configure RAID_HELPER_STATUS_MAP');
-    return {discord_id,signup:map[label.trim().toLowerCase()]};
+    return {discord_id,signup:responseFor(s,map)};
   });
   return {event_id:id,date:attachment.date,rows,final:easternDate(now)>attachment.date};
 }

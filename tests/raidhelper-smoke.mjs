@@ -16,3 +16,30 @@ assert.throws(()=>normalize({...event,signUps:[{userId:'333333333333333333',clas
 assert.throws(()=>normalize({...event,signUps:[{userId:333333333333333333,className:'Accepted'}]},a,guild),/identity/);
 assert.equal(normalize({...event,signUps:[{userId:'333333333333333333',className:'SOB attending'}]},a,guild,{'SOB attending':'Signed up'}).rows[0].signup,'Signed up');
 console.log('PASS: date, guild, event ID, final snapshot timing, mapping, strict snowflakes and unknown statuses.');
+
+const templates = {
+  '2027-01-01': ['Control','Alor','Tome','Echo_Command','Echo_1','Echo_2','Echo_3','Echo_4','Charlie_Command','Charlie_1','Charlie_2','Charlie_3','Charlie_4','Warden','Unbilleted','Reservist','Late','Absence'],
+  '2027-01-02': ['Control','Alor','Jaro','Zulu_Command','Zulu_1','Zulu_2','Zulu_3','Zulu_4','Alpha_Command','Alpha_1','Alpha_2','Alpha_3','Alpha_4','Warden','Reservist','Unbilleted','Late','Absence'],
+  '2027-01-03': ['Control','Alor','Solus','Sierra_Command','Sierra_1','Sierra_2','Sierra_3','Sierra_4','Bravo_Command','Bravo_1','Bravo_2','Bravo_3','Bravo_4','Warden','Reservist','Unbilleted','Late','Absence']
+};
+for (const [date, labels] of Object.entries(templates)) {
+  const day = {event_id:id,date};
+  const raw = {...event,startTime:date+'T20:00:00Z',signUps:labels.map((label,index)=>({
+    userId:String(333333333333333300n+BigInt(index)),
+    status:'Accepted',
+    className:':'+label+':'
+  }))};
+  const result = normalize(raw,day,guild);
+  assert.deepEqual(result.rows.map(r=>r.signup),labels.map(label=>label==='Absence'?'Declined':'Signed up'));
+}
+const single = (signup,custom={}) => normalize({...event,signUps:[{userId:'333333333333333333',...signup}]},a,guild,custom).rows[0].signup;
+for (const label of ['Zulu_Command','Zulu Command','ZuluCommand','<:Zulu_Command:123456789012345678>','<a:ZULU_COMMAND:123456789012345678>']) assert.equal(single({className:label}),'Signed up');
+assert.equal(single({status:'Absent',className:'Bravo_1'}),'Declined');
+assert.equal(single({status:1,className:'Echo_2'}),'Signed up');
+assert.equal(single({status:'Late'}),'Signed up');
+assert.equal(single({status:'No response'}),'No response');
+assert.throws(()=>single({status:'Accepted',className:'Unknown'}),/Unknown RSVP/);
+assert.throws(()=>single({status:'Unknown',className:'Alpha_1'}),/Unknown RSVP/);
+assert.throws(()=>single({status:'No response',className:'Alpha_1'}),/Conflicting RSVP/);
+assert.throws(()=>single({className:'Absence'},{Absence:'Signed up'}),/conflicts/);
+console.log('PASS: all 54 template selections, emoji formatting, absence precedence, custom mapping safeguards and unknown-label handling.');
