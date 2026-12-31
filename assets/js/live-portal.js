@@ -8,7 +8,7 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, roleViews, records, attendance, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
+  let client, editor, roleViews, records, attendance, command, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
   const modules=['training','assessment','awards','recruitment'];
@@ -113,7 +113,7 @@
     return '<p class="small muted">'+list.length+' records</p><div class="live-table-wrap"><table class="live-table"><thead><tr>'+
       ['Personnel ID','Name','Rank','Assignment','Billet','Status','Joined','Actions'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
       (list.length?list.map(p=>'<tr><td>'+esc(p.personnel_number)+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.rank)+'</td><td>'+esc(assignment(p))+'</td><td>'+
-      esc(personSlot(p)?.title||'—')+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="dossier" data-id="'+esc(p.id)+'">Dossier</button>'+ (canManage(p)?'<button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button>':'')+'</td></tr>').join(''):
+      esc(personSlot(p)?.title||'—')+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="dossier" data-id="'+esc(p.id)+'">Dossier</button>'+ (canManage(p)?'<button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button>':'')+(command?.membershipButton(p)||'')+'</td></tr>').join(''):
       '<tr><td colspan="8" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
   }
   function personnel() {
@@ -131,14 +131,14 @@
     return pageHead('S-Shops','Teams and assigned members.')+'<div class="live-org-grid">'+(snapshot.shops||[]).map(shop=>{
       const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id);
       const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
-      const group=(id,name)=>'<h3>'+esc(name)+'</h3>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat">'+esc(p.name)+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
-      return panel(shop.id+' · '+shop.name,teams.map(t=>group(t.id,t.name)).join('')+group(null,teams.length?'Unassigned team':'Members'));
+      const group=(id,name)=>'<div class="row between"><h3>'+esc(name)+'</h3>'+(id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat">'+esc(p.name)+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
+      return panel(shop.id+' · '+shop.name,teams.map(t=>group(t.id,t.name)).join('')+group(null,teams.length?'Unassigned team':'Members')+(command?.shopControls(shop)||''));
     }).join('')+'</div>';
   }
   function dashboard() {
     const scope=snapshot.access.scope_roots||[];
     const count=currentPeople().filter(p=>canManage(p)).length;
-    return pageHead('Leadership dashboard','Your authorized personnel scope.')+
+    return pageHead('Leadership dashboard','Your authorized personnel scope.')+(command?.dashboardShell()||'')+
       '<div class="live-kpis">'+kpi('Personnel in scope',count)+kpi('Assigned scopes',isAdmin()?'All':scope.length)+'</div>'+
       (isAdmin()||snapshot.access.brigade?panel('Sign-up compliance','<button class="btn primary" data-go="strikes">Open brigade strike register</button>'):'')+
       panel('Jurisdiction',isAdmin()?'<p>All brigade elements.</p>':scope.map(id=>'<p>'+esc(elementName(id)==='—'?'Brigade':elementName(id))+'</p>').join(''))+
@@ -153,15 +153,16 @@
     $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
     for(const key of modules)$('nav-'+key).hidden=!allowedModule(key);
     $('nav-attendance').hidden=!isLeader();
-    if(page==='attendance'||page==='strikes'){records?.close();attendance?.open(page);return;}
+    if(page==='attendance'||page==='strikes'){records?.close();attendance?.open(page,selectedOperation);selectedOperation=null;return;}
     attendance?.close();
     if(modules.includes(page)){records?.open(page);return;}
     records?.close();
     content.innerHTML=({home,orbat,personnel,leaderboard,shops,dashboard})[page]();
+    if(page==='dashboard')command?.loadDashboard();
   }
   function unavailable(msg) {
     generation++;
-    editor?.close();roleViews?.close();records?.close();attendance?.close();
+    command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();
     snapshot=null;
     $('live-identity').textContent='';
     navigation.hidden=true;
@@ -170,7 +171,7 @@
   }
   async function load() {
     const request=++generation;
-    snapshot=null;navigation.hidden=true;
+    command?.reset();snapshot=null;navigation.hidden=true;
     content.innerHTML=panel('Checking access','<p class="muted">Requesting a verified database snapshot…</p>');
     if(!client){unavailable('Authentication library failed to load. Reload the page.');return;}
     try {
@@ -187,7 +188,7 @@
       snapshot=result.data;
       if(!isAdmin())statusFilter='Current personnel';
       $('live-identity').textContent=isAdmin()?'Administrator':isLeader()?'Leadership':'Member';
-      render();
+      render();command?.loadInbox();
     } catch {
       if(request!==generation)return;
       unavailable('The database connection could not be verified. No live data was loaded.');
@@ -214,7 +215,7 @@
   });
   $('live-sign-out').addEventListener('click',async()=>{
     if(!client){window.location.href='./';return;}
-    generation++;editor?.close();roleViews?.close();records?.close();attendance?.close();snapshot=null;navigation.hidden=true;
+    generation++;command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();snapshot=null;navigation.hidden=true;
     $('live-identity').textContent='';
     content.innerHTML=panel('Signing out','<p>Clearing the local session…</p>');
     try {const result=await client.auth.signOut({scope:'local'});if(result.error)throw result.error;window.location.href='./';}
@@ -237,5 +238,11 @@
   if(window.SOBAttendance)attendance=window.SOBAttendance({getSnapshot:()=>snapshot,content,esc,elementName,rpc:async(action,data={})=>{
     const result=await client.rpc('sob_attendance_portal',{p_action:action,p_data:data});
     if(result.error)throw Error(result.error.message||'Attendance request failed.');return result.data;}});
+  if(window.SOBLiveCommand)command=window.SOBLiveCommand({getSnapshot:()=>snapshot,esc,elementName,refresh:load,
+    rpc:async(action,data)=>{const result=await client.rpc('sob_command_portal',{p_action:action,p_data:data});if(result.error)throw Error(result.error.message||'Command request denied.');return result.data;},
+    openDossier:id=>{if(snapshot)roleViews?.dossier(id);},
+    go:(next,operationId)=>{if(!snapshot)return;
+      if(['home','shops','attendance'].includes(next)||(modules.includes(next)&&allowedModule(next))){selectedOperation=operationId||null;page=next;render();}}
+  });
   load();
 })();
