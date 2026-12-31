@@ -31,6 +31,7 @@ const calls=[],logs=[];
 const single=async()=>({ok:true,json:async()=>({pages:1,currentPage:1,postedEvents:rows})});
 await discover({...opts,fetcher:single,log:s=>logs.push(s),rpc:async()=>assert.fail('preview must not write'),validateDetail:async()=>assert.fail('preview must not read signups')});
 assert.match(logs.join(' '),/Friday 18:00 · template Kilo-template/);
+assert.match(logs.join(' '),/Posted event: 2027-01-01 Friday 17:00 ET · template Kilo-template/);
 assert.doesNotMatch(logs.join(' '),/PRIVATE TITLE|123456789012345678|test-server-key/);
 await discover({...opts,fetcher:single,templates:JSON.stringify(map),log:()=>{},validateDetail:async e=>calls.push(e.date),
  rpc:async(action,data)=>{if(action==='discovery_state')return {dates:['2027-01-01']};assert.equal(action,'discover');assert.equal(data.events.length,1);return {saved:true,attached:1,existing:0,deferred:0,skipped:0};}});
