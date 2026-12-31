@@ -23,6 +23,7 @@
 .live-table th,.live-table td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); }
 .live-table th { color:var(--muted); font-size:12px; }
 .live-table td { font-size:13px; }
+.live-table .directory-assignment { width: 160px; max-width: 180px; white-space: normal; overflow-wrap: anywhere; }
 .live-table-wrap { overflow-x:auto; }
 .live-muted { color:var(--muted); }
 .live-status { display:inline-block; border:1px solid var(--line); padding:3px 7px; border-radius:4px; }
