@@ -12,7 +12,7 @@ const check=name=>({name,type:'checkbox',checked:true});
 async function submit(elements){get('apply-form').elements=elements;await handlers.submit({target:{id:'apply-form'},preventDefault(){}});}
 (async()=>{
  await ready();
- assert.match(get('application-content').innerHTML,/New member/);
+ assert.match(get('application-content').innerHTML,/Apply as a new member/);
  handlers.click({target:{closest:()=>({dataset:{kind:'New'}})}});
  assert.match(get('application-content').innerHTML,/Intended specialization/);
  await submit([field('name','Test Recruit'),field('number','0009'),field('company','kilo'),field('spec','Warden')]);
