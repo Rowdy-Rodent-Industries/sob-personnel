@@ -16,9 +16,20 @@ This integration polls only Raid-Helper event IDs deliberately attached to SOB o
 
    Add a **repository secret** named `SOB_RAIDHELPER_SYNC_SECRET` with the one-time value from Attendance. Do not commit, screenshot publicly or paste the secret in chat. If the event export requires an API key, add the Raid-Helper server API key as the optional repository **secret** `RAID_HELPER_API_KEY`. Do not use a Supabase service-role or secret key.
 
-4. Optional repository variables: `RAID_HELPER_API_ORIGIN` may be `https://raid-helper.dev` or `https://raid-helper.xyz` (default). `RAID_HELPER_STATUS_MAP` accepts a JSON object mapping actual custom button labels to the four normalized categories. Example: `{"Available":"Signed up","Unavailable":"Declined","Unsure":"Tentative"}`. Unknown labels fail closed; do not assume guessed labels mean attendance.
+4. Optional repository variables: `RAID_HELPER_API_ORIGIN` may be `https://raid-helper.dev` or `https://raid-helper.xyz` (default). `RAID_HELPER_STATUS_MAP` accepts a JSON object mapping actual custom button labels to the four normalized categories. Example: `{"Available":"Signed up","Unavailable":"Declined","Unsure":"Tentative"}`. All 40 distinct emoji names from the three SOB templates are built in (below). Use the optional map only for additional labels; conflicting built-in mappings are rejected. Unknown labels fail closed; do not assume guessed labels mean attendance.
 5. In Attendance, create the operation date and attach a Raid-Helper Discord event/message ID. It must refer to that actual date and configured server. Visit the GitHub Actions tab, select **Sync Raid-Helper sign-ups**, and run the workflow manually once. This verifies the event payload and credentials. Check the resulting RSVP roster in the site.
 6. The included schedule polls every 15 minutes when GitHub runs scheduled workflows. If the source export is reachable on the next Eastern calendar date, the snapshot is finalized. Finalized operations stop polling. For a later correction, an administrator can import a corrected full final normalized JSON snapshot. The job recalculates monthly compliance every run, even if there are no unfinished attached events.
+
+## SOB sign-up templates
+
+| Day | Company and element emojis (attending) |
+| --- | --- |
+| Friday | Tome, Echo_Command, Echo_1–4, Charlie_Command, Charlie_1–4 |
+| Saturday | Jaro, Zulu_Command, Zulu_1–4, Alpha_Command, Alpha_1–4 |
+| Sunday | Solus, Sierra_Command, Sierra_1–4, Bravo_Command, Bravo_1–4 |
+| All days | Control, Alor, Warden, Reservist, Unbilleted, Late |
+
+All listed reactions map to **Signed up**, and Absence maps to **Declined**. Both count as one RSVP toward the monthly three-response requirement. Late is a sign-up, not a confirmed late arrival. No reaction does not count. Discord IDs match personnel; the emoji does not alter their billet or automatically set an actual attendance result. The importer accepts known template labels regardless of day, so cross-company participation is allowed; the event's actual date and guild must still match the attachment. Emoji names may arrive as plain labels, colon-wrapped names, or custom Discord emoji markup.
 
 ## Source format test
 
