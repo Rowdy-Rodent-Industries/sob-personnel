@@ -47,7 +47,9 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
      label('Existing rosters',select('att-existing',[{id:'',name:'Choose saved roster'},...ops],op?.date||''))+
      (!op&&canCreate?'<button class="btn primary" type="submit">Create roster</button>':'')+'</form>'+
      '<div class="attendance-date-status">'+status+'<strong>'+esc(dateLabel(selectedDate))+'</strong><span>'+esc(op?.company||company?.name||'No scheduled company')+'</span></div>'+
-     (!op?'<p class="small muted">'+(canCreate?'Create the roster from the personnel billeted to this operation day.':company?'Company or brigade leadership can create the roster for this day.':'Choose a scheduled operation day (Friday, Saturday or Sunday).')+'</p>':''));
+     (!op?'<p class="small muted">'+(canCreate?'Create the roster from the personnel billeted to this operation day.':company?'Company or brigade leadership can create the roster for this day.':'Choose a scheduled operation day (Friday, Saturday or Sunday).')+'</p>':'')+
+     (op&&detail?.command?(detail.can_delete?'<div class="attendance-correction"><button type="button" class="btn danger" data-att-action="delete">Delete operation</button><p class="small muted">For accidentally created rosters only. No recorded results will be removed.</p></div>':detail.delete_blocked?'<p class="small muted">Deletion unavailable: '+esc(detail.delete_blocked)+'. Cancel the operation instead.</p>':''):''));
+
  }
  function elementOptions(limit=false,initial=''){
    const access=snap().access;
@@ -111,6 +113,10 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
    for(const b of content.querySelectorAll('button'))b.disabled=true;
    try{const result=await rpc(action,{operation_id:operation,...payload});if(request!==epoch)return;
      if(result?.saved!==true)throw Error('Save not confirmed');
+     if(action==='delete'&&result.deleted===true){
+       operation=null;detail=null;selectedDate=result.date||selectedDate;
+       index=await rpc('operations');if(request!==epoch)return;render();message('Operation deleted. Select the correct date to create a new roster.');onChange();return;
+     }
      if(result.id)operation=result.id;
      if(page==='strikes'){strikeRows=result.register;renderStrikes();}
      else{index=await rpc('operations');if(request!==epoch)return;detail=await rpc('detail',{operation_id:operation});if(request!==epoch)return;selectedDate=detail.date;render();}
@@ -137,6 +143,11 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
  });
  document.addEventListener('click',e=>{if(!page||busy)return;const b=e.target.closest('[data-att-action]');if(!b)return;const a=b.dataset.attAction;
    if(a==='refresh'){open(page);return;}
+   if(a==='delete'){
+     if(!detail?.command||!detail.can_delete||!operation)return;
+     if(window.confirm('Permanently delete the unused operation for '+dateLabel(detail.date)+'? Its pending roster will be removed from the portal. Discord is unchanged. Automatic discovery will not recreate it.'))write('delete',{date:detail.date,confirmed:true});
+     return;
+   }
    if(a==='cancel'){if(window.confirm(detail.cancelled?'Reopen this operation?':'Mark this operation cancelled? RSVPs will not count for this date.'))write('cancel',{cancelled:!detail.cancelled});return;}
    if(a==='official'){const id=b.dataset.id;write('official',{personnel_id:id,actual_element:$('att-element-'+id).value,attendance:$('att-status-'+id).value});}
    if(a==='accept-report'||a==='deny-report')write('review',{report_id:b.dataset.id,accept:a==='accept-report'});

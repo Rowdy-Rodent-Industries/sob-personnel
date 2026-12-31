@@ -65,6 +65,16 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   function scopeAllowed(id){return brigade()||snap()?.access?.scope_elements?.includes(id);}
   function scopeGroups(){const root=snap().elements.find(e=>e.kind==='brigade');return [{id:'',name:'All authorized elements'},...snap().elements.filter(e=>e.parent_id===root?.id&&snap().elements.some(x=>belongs(x.id,e.id)&&scopeAllowed(x.id))).map(e=>({id:e.id,name:path(e.id)}))];}
   function scopeOptions(group){return [{id:'',name:'All authorized elements'},...snap().elements.filter(e=>group&&belongs(e.id,group)&&scopeAllowed(e.id)).map(e=>({id:e.id,name:path(e.id)}))];}
+  function growthCard(g){
+    if(!g)return '<section><h3>Monthly personnel growth</h3><p class="muted">Growth data unavailable.</p></section>';
+    const joined=Number(g.joined),returned=Number(g.returned),left=Number(g.left),net=joined+returned-left;
+    const month=new Date(g.month+'T12:00:00Z').toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'UTC'});
+    const trend=net>0?'Growing':net<0?'Shrinking':'No net change';
+    return '<section><h3>Monthly personnel growth</h3><p class="small muted">'+esc(month)+' · '+esc(g.wide?'Brigade-wide':'Recorded billet scope')+'</p>'+
+      '<div class="command-rate '+(net>0?'positive':net<0?'warning':'')+'">'+esc((net>0?'+':'')+net)+' <small>'+esc(trend)+'</small></div>'+
+      '<div class="command-strength-stats">'+stat('New',joined,'positive')+stat('Returned',returned,'positive')+stat('Departed',left,left?'warning':'')+'</div>'+
+      (g.wide?'':'<p class="small muted">Unbilleted membership changes appear only in brigade-wide totals.</p>')+'</section>';
+  }
   function dashboardShell(){
     if(!leader())return '';
     if(!scopeGroups().some(g=>g.id===scopeGroup)){scopeGroup='';scopeId='';}
@@ -87,7 +97,7 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
       dest.innerHTML='<p class="small muted">Scope: '+esc(effective?path(effective):'All authorized elements')+'</p>'+
         '<div class="command-overview"><section class="command-strength"><h3>Personnel strength</h3><div class="command-large">'+esc(d.occupied)+' <small>/ '+esc(d.capacity)+' billets filled</small></div>'+
         meter(d.occupied,d.capacity)+'<div class="command-strength-stats">'+stat('Active',d.active)+stat('Vacant',Math.max(0,d.capacity-d.occupied),'positive')+stat('Unbilleted',d.unbilleted)+stat('On leave',d.loa)+stat('Reserves',d.reserves)+'</div></section>'+
-        '<div class="command-readiness"><section><h3>Basic training</h3><div class="command-rate">'+esc(pct(d.basic_complete,d.basic_total))+'</div>'+meter(d.basic_complete,d.basic_total)+'<p class="small muted">'+esc(d.basic_complete)+' of '+esc(d.basic_total)+' complete</p></section>'+
+        '<div class="command-readiness">'+growthCard(d.monthly_growth)+
         '<section><h3>Verified attendance</h3><div class="command-rate">'+esc(pct(present,n))+'</div>'+meter(present,n)+'<p class="small muted">'+esc(present)+' of '+esc(n)+' verified scheduled</p></section></div></div>'+
         '<div class="command-attention">'+stat('Pending attendance reports',d.pending_reports,d.pending_reports?'warning':'')+stat('Ready for exam',d.exam_ready.length)+(d.strike_count!=null?stat('Personnel with strikes',d.strike_count,d.strike_count?'warning':''):'')+'</div>'+
         '<div class="command-detail-grid">'+
