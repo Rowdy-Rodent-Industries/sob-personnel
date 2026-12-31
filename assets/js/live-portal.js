@@ -223,7 +223,7 @@
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
     if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
-    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(modules.includes(selected)&&allowedModule(selected)))){page=selected;render();}
+    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(modules.includes(selected)&&allowedModule(selected)))){if(selected==='map')roleViews?.close();page=selected;render();}
   });
   document.addEventListener('input',e=>{
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
