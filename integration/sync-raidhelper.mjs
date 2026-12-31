@@ -52,13 +52,16 @@ function buildStatusMap(custom) {
 }
 function responseFor(signup,map) {
   const lookup = value => map[normalizeLabel(value)];
-  const status = lookup(signup.status);
+  // Raid-Helper v4 uses `primary` as row metadata for normal selections,
+  // including Absence and Late. It is not an RSVP category.
+  const primary = typeof signup.status === 'string' && signup.status.trim().toLowerCase() === 'primary';
+  const status = primary ? undefined : lookup(signup.status);
   const chosen = signup.className ?? signup.class_name ?? signup.class;
   const button = lookup(chosen);
   // A supplied but unknown class cannot be treated as attending based on
-  // a generic Accepted status. Numeric status metadata can accompany a class.
+  // a generic Accepted status. Numeric or primary status metadata can accompany a class.
   if (chosen != null && chosen !== '' && !button) throw Error('Unknown RSVP label; configure RAID_HELPER_STATUS_MAP');
-  if (typeof signup.status === 'string' && signup.status.trim() && !status && !/^\d+$/.test(signup.status.trim())) throw Error('Unknown RSVP label; configure RAID_HELPER_STATUS_MAP');
+  if (typeof signup.status === 'string' && signup.status.trim() && !primary && !status && !/^\d+$/.test(signup.status.trim())) throw Error('Unknown RSVP label; configure RAID_HELPER_STATUS_MAP');
   if (status === 'No response' || button === 'No response') {
     if ((status && status !== 'No response') || (button && button !== 'No response')) throw Error('Conflicting RSVP labels');
     return 'No response';

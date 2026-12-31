@@ -33,7 +33,7 @@ All listed reactions map to **Signed up**, and Absence maps to **Declined**. Bot
 
 ## Source format test
 
-The adapter expects a Raid-Helper v4 event export with event ID, server/guild ID, start timestamp, and sign-up list, with Discord IDs as strings. It accepts common field-name variations; the precise payload for your server is not yet verified. If the job says missing/mismatched event, guild, date, invalid export or unknown RSVP label, **do not bypass the check**: inspect the actual response privately to identify the field names or set the correct custom status map. Share a redacted sample with fake IDs if assistance is needed. HTTP errors are not blank snapshots or proof of final data.
+The adapter expects a Raid-Helper v4 event export with event ID, server/guild ID, start timestamp, and sign-up list, with Discord IDs as strings. It accepts common field-name variations; the December 18 SOB export was verified: actual reactions are in `className`; `status: "primary"` is row metadata, not an RSVP category. If the job says missing/mismatched event, guild, date, invalid export or unknown RSVP label, **do not bypass the check**: inspect the actual response privately to identify the field names or set the correct custom status map. Share a redacted sample with fake IDs if assistance is needed. HTTP errors are not blank snapshots or proof of final data.
 
 ## Monthly compliance
 
