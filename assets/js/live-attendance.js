@@ -1,13 +1,14 @@
 'use strict';
 
-// Attendance pages, member reports, private import setup and command register.
+// Attendance pages, member reports, automatic RSVP status and command register.
 window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
  const $=id=>document.getElementById(id);
  const snap=()=>getSnapshot();
- let page=null,epoch=0,operation=null,detail=null,index=null,busy=false,search='',strikeFilter='Strikes only',strikeRows=[],reportPerson='',reportGroup='',personSearch='';
+ let page=null,epoch=0,operation=null,selectedDate='',detail=null,index=null,busy=false,search='',strikeFilter='Strikes only',strikeRows=[],reportPerson='',reportGroup='',personSearch='';
  const opts=(a,value='')=>a.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===value?' selected':'')+'>'+esc(x.name)+'</option>').join('');
  const select=(id,a,value='')=>'<select id="'+id+'">'+opts(a,value)+'</select>';
  const label=(t,h)=>'<label>'+esc(t)+h+'</label>';
+ const step=(n,t,h)=>'<section class="panel attendance-step"><div class="attendance-step-header"><span class="attendance-step-number">'+n+'</span><h2>'+esc(t)+'</h2></div>'+h+'</section>';
  const panel=(t,h)=>'<section class="panel"><div class="panelheader"><h2>'+esc(t)+'</h2></div>'+h+'</section>';
  const stateOptions=['Present','Late','Partial','Absent','Excused','LOA'].map(x=>({id:x,name:x}));
  const localDate=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
@@ -23,13 +24,30 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
    if(page!==next)search='';close();page=next;const request=++epoch;content.innerHTML=panel(next==='strikes'?'Brigade strike register':'Attendance','Loading…');
    try{
      if(next==='strikes'){const data=await rpc('strikes');if(request!==epoch)return;strikeRows=data.register;renderStrikes();}
-     else{index=await rpc('operations');if(request!==epoch)return;operation=index.operations.find(o=>o.id===selectedOperation)?.id||index.operations.find(o=>o.id===operation)?.id||index.operations.find(o=>o.date<=localDate()&&!o.cancelled)?.id||index.operations[0]?.id||null;if(operation)detail=await rpc('detail',{operation_id:operation});if(request!==epoch)return;render();}
+     else{
+       index=await rpc('operations');if(request!==epoch)return;
+       const chosen=index.operations.find(o=>o.id===selectedOperation)||index.operations.find(o=>o.date===selectedDate)||(!selectedDate&&(index.operations.find(o=>o.date<=localDate()&&!o.cancelled)||index.operations[0]));
+       operation=chosen?.id||null;selectedDate=chosen?.date||selectedDate||localDate();
+       if(operation){const loaded=await rpc('detail',{operation_id:operation});if(request!==epoch)return;detail=loaded;}
+       if(request!==epoch)return;render();
+     }
    }catch(e){if(request===epoch)content.innerHTML=panel('Attendance','<p class="live-error">'+esc(e.message||'Request failed')+'</p>');}
  }
+ function companyForDate(date){
+   const weekday=new Date(date+'T12:00:00Z').getUTCDay();
+   return snap().elements.find(e=>e.kind==='company'&&Number(e.operation_weekday)===weekday);
+ }
  function operationControls(){
-   const ops=index.operations.map(o=>({id:o.id,name:dateLabel(o.date)+(o.cancelled?' · Cancelled':' · '+o.company)}));
-   return panel('Operation',label('Day / date',select('att-operation',[{id:'',name:'Select operation'},...ops],operation||''))+
-     (index.leader?'<form id="att-create" class="record-filters">'+label('Create operation by date','<input id="att-date" type="date" required value="'+localDate()+'">')+'<div><button class="btn primary" type="submit">Create roster</button></div></form><p class="small muted">Creating a roster snapshots current billets for the selected date.</p>':''));
+   const op=index.operations.find(o=>o.id===operation),company=companyForDate(selectedDate);
+   const canCreate=!!company&&(index.command||snap().access.scope_elements?.includes(company.id));
+   const status=op?'<span class="attendance-status ready">Roster created</span>': '<span class="attendance-status">No roster created</span>';
+   const ops=index.operations.map(o=>({id:o.date,name:dateLabel(o.date)+(o.cancelled?' · Cancelled':' · '+o.company)}));
+   return step(1,'Select date and create roster','<form id="att-create" class="attendance-date-form">'+
+     label('Operation date','<input id="att-date" type="date" required value="'+esc(selectedDate)+'">')+
+     label('Existing rosters',select('att-existing',[{id:'',name:'Choose saved roster'},...ops],op?.date||''))+
+     (!op&&canCreate?'<button class="btn primary" type="submit">Create roster</button>':'')+'</form>'+
+     '<div class="attendance-date-status">'+status+'<strong>'+esc(dateLabel(selectedDate))+'</strong><span>'+esc(op?.company||company?.name||'No scheduled company')+'</span></div>'+
+     (!op?'<p class="small muted">'+(canCreate?'Create the roster from the personnel billeted to this operation day.':company?'Company or brigade leadership can create the roster for this day.':'Choose a scheduled operation day (Friday, Saturday or Sunday).')+'</p>':''));
  }
  function elementOptions(limit=false,initial=''){
    const access=snap().access;
@@ -41,7 +59,7 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
    return [{id:'',name:'Select personnel'},{id:'guest',name:'Non-member guest'},...snap().personnel.filter(p=>!['Discharged','Retired'].includes(p.status)&&(!reportGroup||(reportGroup==='unbilleted'?!slot(p):groupOf(slot(p)?.element_id)===reportGroup))&&[p.name,p.personnel_number].join(' ').toLowerCase().includes(t)).map(p=>({id:p.id,name:p.personnel_number+' · '+p.name}))];
  }
  function reportForm(){
-   return panel('Submit attendance','<p class="muted small">Any member can submit attendance for any operation element, including members visiting from another company and non-member guests. Leadership reviews the report before it changes official attendance.</p>'+
+   return step(3,'Submit attendance','<p class="muted small">Any member can submit attendance for any operation element, including members visiting from another company and non-member guests. Leadership reviews the report before it changes official attendance.</p>'+
     '<form id="att-report"><div class="record-filters">'+label('Personnel company / HQ',select('att-report-group',[{id:'',name:'All groups'},{id:'unbilleted',name:'Unbilleted / reserves'},...snap().elements.filter(e=>getElement(e.parent_id)?.kind==='brigade')],reportGroup))+
     label('Search name or number','<input id="att-person-search" type="search" value="'+esc(personSearch)+'">')+
     label('Personnel',select('att-person',personOptions(),reportPerson))+
@@ -65,17 +83,18 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
  }
  function syncControls(){
    const op=index.operations.find(o=>o.id===operation);
-   return panel('Raid-Helper synchronization','<p>Import status: <strong>'+esc(op?.sync||'Not imported')+'</strong></p>'+
+   const attached=!!op?.event_id, imported=op?.sync==='Imported'||op?.sync==='Finalized';
+   const status=op?.sync==='Finalized'?'Finalized':imported?'RSVPs imported':attached?'Awaiting automatic import':detail.can_attach?'Event not attached':'Awaiting RSVP import';
+   return step(2,'Raid-Helper sign-ups','<div class="attendance-sync-status"><span class="attendance-status '+(imported?'ready':'')+'">'+esc(status)+'</span><p class="muted">Once the event is attached, the scheduled GitHub job imports RSVPs automatically about every 15 minutes. Sign-ups do not count as verified attendance.</p></div>'+
      (detail.unmatched_count!=null?'<p class="small muted">Unlinked Discord responses: '+esc(detail.unmatched_count)+'. These remain in the RSVP ledger until a dossier is linked.</p>':'')+
-     (detail.can_attach&&!detail.cancelled?'<form id="att-attach" class="record-filters">'+label('Raid-Helper event ID or message link','<input id="att-event" value="'+esc(op?.event_id||'')+'" required placeholder="Event ID / link">')+'<div><button class="btn primary" type="submit">Attach event</button></div></form><p class="muted small">After the server-side sync job is configured, attached events are polled automatically. No attendance result is inferred from a signup.</p>':'')+
-     (detail.administrator&&!detail.cancelled?'<details><summary>Manual RSVP import / correction</summary><form id="att-manual"><p class="small muted">JSON array of Discord IDs and explicit sign-up responses. Only finalize a complete export after the operation date.</p><textarea id="att-json" rows="5" required placeholder=\'[{"discord_id":"…","signup":"Signed up"}]\'></textarea><label class="record-check"><input id="att-final" type="checkbox">Complete final snapshot</label><button class="btn primary" type="submit">Import RSVPs</button></form></details>':'')+
-     (detail.command?'<button class="btn" data-att-action="cancel">'+(detail.cancelled?'Reopen operation':'Mark cancelled')+'</button>':''));
+     (detail.can_attach&&!detail.cancelled&&!imported? (attached?'<details><summary>Change attached event</summary>':'')+'<form id="att-attach" class="record-filters">'+label('Raid-Helper event ID or message link','<input id="att-event" value="'+esc(op?.event_id||'')+'" required placeholder="Event ID / link">')+'<div><button class="btn primary" type="submit">'+(attached?'Update event':'Attach event')+'</button></div></form>'+(attached?'</details>':'<p class="small muted">Attach the event once; no manual import is necessary.</p>'):'')+
+     (detail.administrator&&!detail.cancelled?'<details class="attendance-correction"><summary>Advanced: manual RSVP correction</summary><form id="att-manual"><p class="small muted">JSON array of Discord IDs and explicit sign-up responses. Only finalize a complete export after the operation date.</p><textarea id="att-json" rows="5" required placeholder="JSON array of RSVP entries"></textarea><label class="record-check"><input id="att-final" type="checkbox">Complete final snapshot</label><button class="btn primary" type="submit">Import RSVPs</button></form></details>':'')+
+     (detail.command?'<div class="attendance-correction"><button class="btn" data-att-action="cancel">'+(detail.cancelled?'Reopen operation':'Mark cancelled')+'</button></div>':''));
  }
  function render(){
    content.innerHTML=pageHead(index.leader?'Attendance':'Submit attendance')+operationControls()+
-     (detail?syncControls()+(detail.cancelled?'<p class="att-pending">Operation cancelled.</p>':detail.date<=localDate()?reportForm():'<p class="muted">Attendance submission opens on the operation date.</p>')+
-      panel('Operation roster',label('Search roster','<input id="att-search" type="search" value="'+esc(search)+'" placeholder="Search name, RSVP or attendance">')+'<div id="att-rows">'+rows()+'</div>')+reports():'<p class="muted">No operation selected. Company leadership can create the roster.</p>')+
-     (snap().access.administrator?panel('Sync setup','<p class="muted">Generate a revocable integration secret and store it in GitHub Actions. Never place it in the repository or frontend files.</p><button class="btn" data-att-action="rotate">Generate / rotate sync secret</button><div id="att-secret"></div>'):'');
+     (detail?syncControls()+(detail.cancelled?step(3,'Submit attendance','<p class="att-pending">Operation cancelled.</p>'):detail.date<=localDate()?reportForm():step(3,'Submit attendance','<p class="muted">Attendance submission opens on the operation date.</p>'))+
+      step(4,'Review operation roster',label('Search roster','<input id="att-search" type="search" value="'+esc(search)+'" placeholder="Search name, RSVP or attendance">')+'<div id="att-rows">'+rows()+'</div>')+reports():'');
  }
  function strikeTable(){
    const q=search.toLowerCase().trim();
@@ -91,14 +110,10 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
    if(busy||!page)return;busy=true;const request=epoch;message('Saving…');
    for(const b of content.querySelectorAll('button'))b.disabled=true;
    try{const result=await rpc(action,{operation_id:operation,...payload});if(request!==epoch)return;
-     if(action==='rotate_sync'){
-       $('att-secret').innerHTML='<label>Copy this secret into GitHub Actions now. It is shown once.<input readonly value="'+esc(result.secret)+'"></label>';
-       message('New sync secret generated; old secret revoked.');return;
-     }
      if(result?.saved!==true)throw Error('Save not confirmed');
      if(result.id)operation=result.id;
      if(page==='strikes'){strikeRows=result.register;renderStrikes();}
-     else{index=await rpc('operations');if(request!==epoch)return;detail=await rpc('detail',{operation_id:operation});if(request!==epoch)return;render();}
+     else{index=await rpc('operations');if(request!==epoch)return;detail=await rpc('detail',{operation_id:operation});if(request!==epoch)return;selectedDate=detail.date;render();}
      message('Saved successfully.');
    }catch(e){if(request===epoch)message(e.message||'Request failed.');}
    finally{if(request===epoch){busy=false;for(const b of content.querySelectorAll('button'))b.disabled=false;}}
@@ -113,19 +128,22 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
    if(e.target.id==='att-strike-filter'){strikeFilter=e.target.value;$('att-strikes').innerHTML=strikeTable();}
    if(e.target.id==='att-report-group'){reportGroup=e.target.value;reportPerson='';$('att-person').innerHTML=opts(personOptions());}
    if(e.target.id==='att-person')reportPerson=e.target.value;
-   if(e.target.id==='att-operation'){operation=e.target.value||null;const request=++epoch;detail=null;
-     try{if(operation)detail=await rpc('detail',{operation_id:operation});if(request===epoch)render();}catch(err){if(request===epoch)message(err.message);}}
+   if(e.target.id==='att-date'||e.target.id==='att-existing'){
+     if(!e.target.value)return;
+     selectedDate=e.target.value;operation=index.operations.find(o=>o.date===selectedDate)?.id||null;
+     const request=++epoch;detail=null;render();
+     try{if(operation){const loaded=await rpc('detail',{operation_id:operation});if(request===epoch){detail=loaded;render();}}}catch(err){if(request===epoch)message(err.message);}
+   }
  });
  document.addEventListener('click',e=>{if(!page||busy)return;const b=e.target.closest('[data-att-action]');if(!b)return;const a=b.dataset.attAction;
    if(a==='refresh'){open(page);return;}
-   if(a==='rotate'){if(window.confirm('Generate a new sync secret? Any previous secret stops working.'))write('rotate_sync');return;}
    if(a==='cancel'){if(window.confirm(detail.cancelled?'Reopen this operation?':'Mark this operation cancelled? RSVPs will not count for this date.'))write('cancel',{cancelled:!detail.cancelled});return;}
    if(a==='official'){const id=b.dataset.id;write('official',{personnel_id:id,actual_element:$('att-element-'+id).value,attendance:$('att-status-'+id).value});}
    if(a==='accept-report'||a==='deny-report')write('review',{report_id:b.dataset.id,accept:a==='accept-report'});
  });
  document.addEventListener('submit',e=>{
    if(!page||busy)return;
-   if(e.target.id==='att-create'){e.preventDefault();write('create',{date:$('att-date').value});}
+   if(e.target.id==='att-create'){e.preventDefault();const date=$('att-date').value,company=companyForDate(date);if(operation||!company||!(index.command||snap().access.scope_elements?.includes(company.id)))return;write('create',{date});}
    if(e.target.id==='att-attach'){e.preventDefault();const id=$('att-event').value.trim().match(/\d{17,20}$/)?.[0];if(!id){message('Enter an event ID or message link ending in the event ID.');return;}write('attach',{event_id:id});}
    if(e.target.id==='att-report'){e.preventDefault();const who=$('att-person').value;if(!who){message('Choose a member or non-member guest.');return;}write('report',{personnel_id:who==='guest'?null:who,guest_name:who==='guest'?$('att-guest').value:null,actual_element:$('att-element').value,attendance:$('att-status').value});}
    if(e.target.id==='att-manual'){e.preventDefault();try{const entries=JSON.parse($('att-json').value);if(!Array.isArray(entries))throw Error('Expected JSON array.');write('manual_import',{rows:entries,final:$('att-final').checked});}catch(err){message(err.message);}}
