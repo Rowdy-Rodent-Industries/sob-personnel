@@ -170,6 +170,7 @@
     $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
     for(const key of modules)$('nav-'+key).hidden=!allowedModule(key);
     $('nav-attendance').hidden=!isLeader();
+    for(const section of navigation.querySelectorAll('.sidebar-section'))section.hidden=!Array.from(section.querySelectorAll('.navitem')).some(item=>!item.hidden);
     if(page==='map'){records?.close();attendance?.close();memberMap?.open();return;}
     memberMap?.close();
     if(page==='attendance'||page==='strikes'){records?.close();attendance?.open(page,selectedOperation);selectedOperation=null;return;}
