@@ -1,0 +1,27 @@
+name: Personnel portal smoke tests
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check
+        run: |
+          find assets/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Run smoke tests
+        run: |
+          set -e
+          for file in tests/*-smoke.cjs tests/smoke.cjs tests/*-smoke.mjs; do
+            [ -f "$file" ] || continue
+            echo "Running $file"
+            node "$file"
+          done
