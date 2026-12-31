@@ -1,0 +1,139 @@
+'use strict';
+
+// Live S-Shop staffing, readiness dashboard and private notification inbox.
+window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})=>{
+  const $=id=>document.getElementById(id), snap=()=>getSnapshot();
+  const admin=()=>snap()?.access?.administrator===true;
+  const brigade=()=>admin()||snap()?.access?.brigade===true;
+  const leader=()=>brigade()||snap()?.access?.leadership===true;
+  const permitted=p=>leader()&&!['Discharged','Retired'].includes(p.status)&&(admin()||p.can_manage===true);
+  const opts=(list,value='')=>list.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===value?' selected':'')+'>'+esc(x.name)+'</option>').join('');
+  const select=(id,list,value='')=>'<select id="'+id+'">'+opts(list,value)+'</select>';
+  const label=(text,html)=>'<label>'+esc(text)+html+'</label>';
+  const btn=(text,action,extra='')=>'<button type="button" class="btn" data-command-action="'+esc(action)+'" '+extra+'>'+esc(text)+'</button>';
+  const panel=(title,html)=>'<section class="panel"><div class="panelheader"><h2>'+esc(title)+'</h2></div>'+html+'</section>';
+  const metric=(name,value)=>'<div class="kpi"><div class="label">'+esc(name)+'</div><div class="value">'+esc(value)+'</div></div>';
+  const element=id=>snap()?.elements.find(e=>e.id===id);
+  const path=id=>elementName(id)==='—'?element(id)?.name||'Brigade':elementName(id);
+  let epoch=0,dashEpoch=0,inboxEpoch=0,busy=false,mode='',currentPerson='',currentShop='',currentTeam='',prior=[],inbox=null,scopeGroup='',scopeId='';
+  const dialog=()=>$('command-dialog');
+  const body=()=>$('command-dialog-body');
+  function close(){epoch++;busy=false;mode='';prior=[];if(dialog()?.open)dialog().close();if(body())body().innerHTML='';}
+  function reset(){close();dashEpoch++;inboxEpoch++;inbox=null;scopeGroup='';scopeId='';if($('notification-bell')){$('notification-bell').hidden=true;$('notification-bell').textContent='Notifications';}}
+  function show(title,html){close();$('command-dialog-title').textContent=title;body().innerHTML=html;dialog().showModal();}
+  const notice=t=>{if($('command-message'))$('command-message').textContent=t;};
+  const message='<p id="command-message" class="live-error" role="status"></p>';
+  function teamControls(shop,team){return leader()?btn('Edit team','rename-team','data-shop="'+esc(shop.id)+'" data-team="'+esc(team.id)+'"'):'';}
+  function shopControls(shop){return leader()?'<div class="actions">'+btn('Add team','create-team','data-shop="'+esc(shop.id)+'"')+btn('Assign staff','staff','data-shop="'+esc(shop.id)+'"')+'</div>':'';}
+  function membershipButton(p){return permitted(p)?btn('S-Shops','staff','data-person="'+esc(p.id)+'"'):'';}
+  function teamEditor(shopId,teamId=''){
+    if(!leader())return;
+    const shop=snap().shops.find(x=>x.id===shopId),team=snap().teams.find(x=>x.id===teamId&&x.shop_id===shopId);
+    if(!shop||(teamId&&!team))return;
+    show((team?'Edit team':'Add team')+' · '+shop.name,'<form id="command-team-form">'+label('Team name','<input id="command-team-name" required maxlength="80" value="'+esc(team?.name||'')+'">')+'<button class="btn primary" type="submit">Save team</button></form>'+message);
+    mode=team?'rename_team':'create_team';currentShop=shopId;currentTeam=teamId;
+  }
+  function staffOptions(term=''){
+    const q=term.toLowerCase().trim();
+    return [{id:'',name:'Select personnel'},...snap().personnel.filter(p=>permitted(p)&&[p.name,p.personnel_number].join(' ').toLowerCase().includes(q)).map(p=>({id:p.id,name:p.personnel_number+' · '+p.name}))];
+  }
+  function membershipFields(){
+    const p=snap().personnel.find(p=>p.id===currentPerson);
+    if(!p||!permitted(p)){prior=[];return '<p class="muted">Choose a member to edit assignments.</p>';}
+    prior=(snap().shop_members||[]).filter(m=>m.personnel_id===currentPerson).map(m=>({shop_id:m.shop_id,team_id:m.team_id||null})).sort((a,b)=>a.shop_id.localeCompare(b.shop_id));
+    return '<p class="small muted">Select every S-Shop this member belongs to, with an optional team for each.</p>'+
+      (snap().shops||[]).map(s=>{
+        const existing=prior.find(m=>m.shop_id===s.id),selected=!!existing||currentShop===s.id;
+        return '<div class="command-membership"><label class="command-check"><input type="checkbox" data-shop-check="'+esc(s.id)+'"'+(selected?' checked':'')+'>'+esc(s.id+' · '+s.name)+'</label>'+
+          label('Team',select('command-team-'+s.id,[{id:'',name:'Department staff / no team'},...(snap().teams||[]).filter(t=>t.shop_id===s.id)],existing?.team_id||''))+'</div>';
+      }).join('')+'<button class="btn primary" type="submit">Save assignments</button>';
+  }
+  function staffEditor(personId='',shopId=''){
+    if(!leader())return;
+    show('S-Shop assignments','<form id="command-staff-form">'+label('Search personnel','<input type="search" id="command-person-search" placeholder="Name or personnel number">')+label('Personnel',select('command-person',staffOptions(),personId))+'<div id="command-memberships"></div></form>'+message);
+    mode='save_memberships';currentPerson=personId;currentShop=shopId;$('command-memberships').innerHTML=membershipFields();
+  }
+  async function save(action,data){
+    if(busy)return;busy=true;const request=epoch;notice('Saving…');
+    try{const r=await rpc(action,data);if(request!==epoch)return;if(!r?.saved)throw Error('Save not confirmed');close();await refresh();}
+    catch(e){if(request===epoch)notice(e.message||'Save failed');}
+    finally{if(request===epoch)busy=false;}
+  }
+  function belongs(id,ancestor){const seen=new Set();for(let e=element(id);e&&!seen.has(e.id);e=element(e.parent_id)){if(e.id===ancestor)return true;seen.add(e.id);}return false;}
+  function scopeAllowed(id){return brigade()||snap()?.access?.scope_elements?.includes(id);}
+  function scopeGroups(){const root=snap().elements.find(e=>e.kind==='brigade');return [{id:'',name:'All authorized elements'},...snap().elements.filter(e=>e.parent_id===root?.id&&snap().elements.some(x=>belongs(x.id,e.id)&&scopeAllowed(x.id))).map(e=>({id:e.id,name:path(e.id)}))];}
+  function scopeOptions(group){return [{id:'',name:'All authorized elements'},...snap().elements.filter(e=>group&&belongs(e.id,group)&&scopeAllowed(e.id)).map(e=>({id:e.id,name:path(e.id)}))];}
+  function dashboardShell(){
+    if(!leader())return '';
+    if(!scopeGroups().some(g=>g.id===scopeGroup)){scopeGroup='';scopeId='';}
+    if(!scopeOptions(scopeGroup).some(g=>g.id===scopeId))scopeId='';
+    return panel('Command readiness','<div class="toolbar">'+label('Company / HQ',select('command-scope-group',scopeGroups(),scopeGroup))+label('Command element',select('command-scope-element',scopeOptions(scopeGroup),scopeId))+'</div><div id="command-dashboard-data"><p class="muted">Loading readiness metrics…</p></div>');
+  }
+  async function loadDashboard(){
+    const dest=$('command-dashboard-data');if(!dest||!leader())return;
+    const request=++dashEpoch;
+    const scope=scopeId|| (scopeGroup&&scopeAllowed(scopeGroup)?scopeGroup:'');
+    if(scopeGroup&&!scope&&scopeOptions(scopeGroup).length>1){scopeId=scopeOptions(scopeGroup)[1].id;$('command-scope-element').value=scopeId;}
+    const effective=scopeId||scope;
+    dest.innerHTML='<p class="muted">Loading readiness metrics…</p>';
+    try{
+      const d=await rpc('dashboard',{scope_id:effective});
+      if(request!==dashEpoch||dest!==$('command-dashboard-data')||!snap())return;
+      if(!d||!Array.isArray(d.recent)||!Array.isArray(d.exam_ready))throw Error('Readiness data unavailable');
+      const n=d.recent.reduce((a,r)=>a+Number(r.required_verified),0),present=d.recent.reduce((a,r)=>a+Number(r.present),0);
+      const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
+      dest.innerHTML='<p class="small muted">Scope: '+esc(effective?path(effective):'All authorized elements')+'</p><div class="live-kpis">'+
+        metric('Personnel strength',d.occupied+' / '+d.capacity)+metric('Active',d.active)+metric('Vacant billets',Math.max(0,d.capacity-d.occupied))+metric('On leave',d.loa)+metric('Reserves',d.reserves)+metric('Unbilleted',d.unbilleted)+metric('Basic training',pct(d.basic_complete,d.basic_total))+metric('Verified attendance',pct(present,n))+metric('Pending reports',d.pending_reports)+(d.strike_count!=null?metric('Personnel with strikes',d.strike_count):'')+'</div>'+
+        panel('Recent attendance · last six operations','<div class="live-table-wrap"><table class="live-table"><thead><tr><th>Date</th><th>Required verified</th><th>Attended</th><th>Rate</th><th>Pending</th><th></th></tr></thead><tbody>'+
+        (d.recent.map(r=>'<tr><td>'+esc(r.operation_date)+'</td><td>'+esc(r.required_verified)+'</td><td>'+esc(r.present)+'</td><td>'+esc(pct(r.present,r.required_verified))+'</td><td>'+esc(r.pending)+'</td><td>'+btn('Open roster','attendance','data-target="'+esc(r.id)+'"')+'</td></tr>').join('')||'<tr><td colspan="6">No recorded attendance in this scope.</td></tr>')+'</tbody></table></div><p class="small muted">Verified scheduled attendance only; excused, LOA and pending are excluded from the rate.</p>')+
+        panel('Exam readiness',d.exam_ready.length?d.exam_ready.map(p=>'<div class="live-seat"><strong>'+esc(p.number+' · '+p.name)+'</strong><span>'+esc(p.spec)+'</span>'+btn('Dossier','dossier','data-target="'+esc(p.id)+'"')+'</div>').join(''):'<p class="muted">No personnel currently meet the recorded exam prerequisites.</p>');
+    }catch(e){if(request===dashEpoch&&dest===$('command-dashboard-data'))dest.innerHTML='<p class="live-error">'+esc(e.message||'Dashboard unavailable')+'</p>';}
+  }
+  function paintBell(){const b=$('notification-bell');if(!b||!snap())return;b.hidden=false;b.textContent='Notifications'+(inbox?.unread?' ('+Math.min(99,inbox.unread)+(inbox.unread>99?'+':'')+')':'');b.setAttribute('aria-label','Notifications'+(inbox?' · '+inbox.unread+' unread':''));}
+  async function loadInbox(){
+    if(!snap())return;const request=++inboxEpoch;paintBell();
+    try{const d=await rpc('inbox',{});if(request===inboxEpoch&&snap()&&Array.isArray(d?.items)){inbox=d;paintBell();}}
+    catch{if(request===inboxEpoch&&snap())inbox=null;}
+  }
+  function renderInbox(){
+    if(mode!=='inbox')return;
+    if(!inbox){body().innerHTML='<p class="live-error">Notifications unavailable. Try refreshing the portal.</p>';return;}
+    body().innerHTML='<div class="toolbar"><span>'+esc(inbox.unread)+' unread</span>'+btn('Mark all read','read-all')+'</div>'+message+
+      '<div class="command-notifications">'+(inbox.items.map(n=>'<button type="button" class="btn command-notification'+(!n.read_at?' unread':'')+'" data-command-action="read-one" data-target="'+esc(n.id)+'"><strong>'+esc(n.title)+'</strong><span>'+esc(n.body)+'</span><small class="muted">'+esc(new Date(n.created_at).toLocaleString())+'</small></button>').join('')||'<p class="muted">No notifications yet.</p>')+'</div>';
+  }
+  async function openInbox(){if(!snap())return;show('Notifications','<p>Loading…</p>');mode='inbox';const request=epoch;await loadInbox();if(request===epoch)renderInbox();}
+  async function mark(action,id){
+    if(busy||mode!=='inbox')return;busy=true;const request=epoch;
+    const item=inbox?.items.find(x=>x.id===id);
+    try{const data=await rpc(action,id?{id}:{});if(request!==epoch||!snap())return;inbox=data;paintBell();renderInbox();
+      if(item){close();if(item.target_type==='dossier')openDossier(item.target_id);else if(item.target_type==='shops')go('shops');else if(item.target_type==='attendance_reminder')go('attendance',item.target_id);else if(item.target_type==='recruitment_reminder')go('recruitment');else if(item.target_type==='calendar_reminder')go('home');}
+    }catch(e){if(request===epoch)notice(e.message||'Could not mark notification');}
+    finally{if(request===epoch)busy=false;}
+  }
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-command-action]');if(!b)return;
+    const a=b.dataset.commandAction;
+    if(a==='close'&&!busy){close();return;}
+    if(a==='create-team'||a==='rename-team')teamEditor(b.dataset.shop,b.dataset.team);
+    if(a==='staff')staffEditor(b.dataset.person||'',b.dataset.shop||'');
+    if(a==='notifications')openInbox();
+    if(a==='read-all')mark('read_all');
+    if(a==='read-one')mark('read_notification',b.dataset.target);
+    if(a==='attendance')go('attendance',b.dataset.target);
+    if(a==='dossier')openDossier(b.dataset.target);
+  });
+  document.addEventListener('submit',e=>{
+    if(e.target.id==='command-team-form'){e.preventDefault();save(mode,{shop_id:currentShop,team_id:currentTeam,name:$('command-team-name').value});}
+    if(e.target.id==='command-staff-form'){e.preventDefault();if(!currentPerson)return;
+      const memberships=Array.from(body().querySelectorAll('[data-shop-check]:checked')).map(c=>({shop_id:c.dataset.shopCheck,team_id:$('command-team-'+c.dataset.shopCheck).value||null}));
+      save('save_memberships',{personnel_id:currentPerson,memberships,previous_memberships:prior});}
+  });
+  document.addEventListener('input',e=>{if(e.target.id==='command-person-search'){const list=staffOptions(e.target.value);if(!list.some(p=>p.id===currentPerson)){currentPerson='';$('command-memberships').innerHTML=membershipFields();}$('command-person').innerHTML=opts(list,currentPerson);}});
+  document.addEventListener('change',e=>{
+    if(e.target.id==='command-person'){currentPerson=e.target.value;$('command-memberships').innerHTML=membershipFields();}
+    if(e.target.id==='command-scope-group'){scopeGroup=e.target.value;scopeId='';$('command-scope-element').innerHTML=opts(scopeOptions(scopeGroup));loadDashboard();}
+    if(e.target.id==='command-scope-element'){scopeId=e.target.value;loadDashboard();}
+  });
+  dialog().addEventListener('cancel',e=>{e.preventDefault();if(!busy)close();});
+  return {teamControls,shopControls,membershipButton,dashboardShell,loadDashboard,loadInbox,reset};
+};
