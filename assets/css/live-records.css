@@ -62,3 +62,16 @@
 .award-star { border-color:#927b45; background:#382e20; color:#ffe6ac; }
 .award-star .award-emblem { flex:0 0 17px; height:auto; color:#f9d77f; background:none; border:0; box-shadow:none; font-size:17px; line-height:1; text-align:center; }
 .dossier-awards { gap:8px; }
+
+/* Returning member dossier preview, contained within the application card. */
+.return-dossier-actions { margin:12px 0; }
+.return-dossier-preview { margin-top:12px; padding:14px; border:1px solid var(--line); background:#0c1b29; border-radius:5px; }
+.return-dossier-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:10px 16px; margin:12px 0 16px; }
+.return-dossier-fields dt { color:var(--muted); font-size:11px; text-transform:uppercase; }
+.return-dossier-fields dd { margin:4px 0 0; font-size:14px; overflow-wrap:anywhere; }
+.return-dossier-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; }
+.return-dossier-section { border-top:1px solid var(--line); padding-top:9px; min-width:0; }
+.return-dossier-section h4 { margin:0 0 7px; }
+.return-dossier-section ul { list-style:none; padding:0; margin:0; max-height:240px; overflow:auto; }
+.return-dossier-section li { padding:4px 0; font-size:13px; }
+.return-dossier-section li p { margin:3px 0; }

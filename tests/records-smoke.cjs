@@ -11,6 +11,7 @@ const catalogs=[{id:'basic',name:'Basic Training 1',category:'Basic'},{id:'medic
 const mod=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc:x=>String(x??'').replaceAll('<','&lt;'),elementName:x=>x||'',refresh:async()=>{},call:async(module,action,payload)=>{
  calls.push({module,action,payload});
  if(action==='queue')return {command:true,knowledge_base:'https://example.org/docs',applications:[{id:'req',name:'Alice',number:'0001',kind:'New',state:'Pending',confirmed:true},{id:'return',name:'Bob',number:'0002',kind:'Returning',state:'Pending',reference:'123abc456def'}]};
+ if(action==='return_dossier')return {matched:true,name:'Bob',number:'0002',rank:'Veteran Trooper',status:'Inactive',operation_count:12,training:[{name:'<Qualification>',date:'2026-01-01'}],awards:[{name:'Republic Cross'}],assessments:[],history:[]};
  if(action==='list'&&payload.mode==='awards')return {allowed:['a','b'],catalog:[{id:'medal1',name:'Republic Cross',category:'Support awards'},{id:'medal2',name:'<Medal>',category:'Performance awards'},{id:'medal3',name:'Other medal',category:'Operational awards'}],earned:[{personnel_id:'a',id:'medal1'},{personnel_id:'a',id:'medal2'}],service_stars:[{personnel_id:'a',name:'One year service star'}],history:[]};
  if(action==='list')return {allowed:['a','b'],catalog:catalogs,earned:[],history:[{id:'h1',personnel_id:'a',catalog_id:'basic',name:'Basic Training 1',result:'Passed',date:'2026-01-01',notes:'History note'}]};
  return {saved:true};
@@ -30,6 +31,12 @@ const ready=()=>new Promise(r=>setImmediate(r));
  events.click({target:{closest:()=>({dataset:{recAction:'award-person',id:'a'}})}});
  assert.match(content.innerHTML,/name="award"/);
  await mod.open('recruitment');assert.match(content.innerHTML,/Applications/);assert.match(content.innerHTML,/confirmed eligibility/);assert.match(content.innerHTML,/Open knowledge base/);assert.doesNotMatch(content.innerHTML,/recruit-config/);
+ assert.match(content.innerHTML,/View existing dossier/);assert.match(content.innerHTML,/administrator approval required/);assert.doesNotMatch(content.innerHTML,/123abc456def/);assert.doesNotMatch(content.innerHTML,/data-rec-action="accept" data-id="return"/);
+ get('return-dossier-return').hidden=true;
+ events.click({target:{closest:()=>({dataset:{recAction:'return-dossier',id:'return'}})}});await ready();
+ assert.equal(calls.at(-1).action,'return_dossier');assert.equal(calls.at(-1).payload.id,'return');
+ assert.match(get('return-dossier-return').innerHTML,/Veteran Trooper/);assert.match(get('return-dossier-return').innerHTML,/Operations attended/);assert.match(get('return-dossier-return').innerHTML,/&lt;Qualification>/);
+ const before=calls.length;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.length,before);
  snapshot.access.administrator=true;await mod.open('recruitment');assert.match(content.innerHTML,/recruit-config/);
  get('confirm-req').checked=true;
  events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'req'}})}});await ready();
@@ -37,5 +44,5 @@ const ready=()=>new Promise(r=>setImmediate(r));
  await mod.open('recruitment');assert.match(content.innerHTML,/123abc456def/);assert.match(content.innerHTML,/independently verified/);
  get('confirm-return').checked=false;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).action,'queue');
  get('confirm-return').checked=true;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).payload.identity_verified,true);
- console.log('PASS: live batch record selection, notes, scoped personnel, history search, award checkboxes and recruiter acceptance.');
+ console.log('PASS: live batch record selection, notes, scoped personnel, history search, award checkboxes, returning dossier preview and recruiter acceptance.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

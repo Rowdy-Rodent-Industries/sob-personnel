@@ -84,14 +84,34 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
    const categories=[...new Set(data.catalog.filter(x=>!x.service_months).map(x=>x.category))];
    return panel('Issue / edit awards · '+personName(awardPerson),'<form id="award-form"><div class="award-categories">'+categories.map(cat=>'<fieldset><legend>'+esc(cat)+'</legend>'+data.catalog.filter(x=>x.category===cat&&!x.service_months).map(x=>'<label class="record-check"><input type="checkbox" name="award" value="'+esc(x.id)+'"'+(data.earned.some(q=>q.personnel_id===awardPerson&&q.id===x.id)?' checked':'')+'>'+esc(x.name)+'</label>').join('')+'</fieldset>').join('')+'</div><p class="muted small">Service stars are calculated automatically in the dossier.</p>'+label('Citation / notes','<textarea id="rec-notes" maxlength="2000" rows="3"></textarea>')+'<div class="actions"><button class="btn primary" type="submit">Save awards</button><button class="btn" type="button" data-rec-action="cancel-award">Cancel</button></div></form>');
  }
+ function returnDossierView(d){
+   if(!d?.matched)return '<p class="muted">No matching dossier found for the submitted name and Clone ID. An administrator must resolve the identity before approval.</p>';
+   const field=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value??'Unknown')+'</dd></div>';
+   const section=(name,items,format)=>'<section class="return-dossier-section"><h4>'+esc(name)+'</h4>'+((items||[]).length?'<ul>'+items.map(item=>'<li>'+format(item)+'</li>').join('')+'</ul>':'<p class="small muted">No records.</p>')+'</section>';
+   const dated=x=>'<strong>'+esc(x.name||x.event)+'</strong>'+(x.date?' <small class="muted">'+esc(x.date)+'</small>':'')+(x.result?' <span class="record-chip">'+esc(x.result)+'</span>':'')+(x.notes?'<p class="small">'+esc(x.notes)+'</p>':'');
+   return '<p class="small muted">Matched by submitted name and Clone ID. This is not identity verification.</p>'+
+     (d.link_conflict?'<p class="live-error">An account-link conflict requires administrator review.</p>':'')+
+     '<dl class="return-dossier-fields">'+field('Name',d.name)+field('Clone ID',d.number)+field('Commando #',d.commando_number||'—')+field('Rank',d.rank)+field('Status',d.status)+field('Joined',d.joined_on||'Unknown')+field('Specialization',d.specialization||'—')+field('Current / former billet',d.billet||'Unbilleted')+field('Operations attended',d.operation_count??0)+'</dl>'+
+     '<div class="return-dossier-grid">'+section('Qualifications',d.training,dated)+section('Awards',d.awards,x=>awardBadge(x.name,x.date||''))+section('FTX / Exams',d.assessments,dated)+section('Service history',d.history,dated)+'</div>';
+ }
+ async function openReturnDossier(id,button){
+   if(mode!=='recruitment'||!data.applications.some(a=>a.id===id&&a.kind==='Returning'))return;
+   const target=$('return-dossier-'+id),request=epoch;if(!target)return;
+   if(!target.hidden){target.hidden=true;button.textContent='View existing dossier';button.setAttribute?.('aria-expanded','false');return;}
+   target.hidden=false;button.textContent='Hide dossier';button.setAttribute?.('aria-expanded','true');target.textContent='Loading existing dossier…';button.disabled=true;
+   try{const d=await call('recruitment','return_dossier',{id});if(request===epoch&&target===$('return-dossier-'+id))target.innerHTML=returnDossierView(d);}
+   catch(e){if(request===epoch&&target===$('return-dossier-'+id))target.innerHTML='<p class="live-error">'+esc(e.message||'Unable to load dossier.')+'</p>';}
+   finally{if(request===epoch)button.disabled=false;}
+ }
  function recruitment(){
    const admin=getSnapshot()?.access?.administrator===true;
    const link=typeof data.knowledge_base==='string'&&/^https:\/\/[^\s]+$/.test(data.knowledge_base)?'<a class="btn" href="'+esc(data.knowledge_base)+'" target="_blank" rel="noopener noreferrer">Open knowledge base</a>':'<p class="muted">Knowledge base link not configured.</p>';
    return panel('Knowledge base',link+(admin?'<details class="recruit-settings"><summary>Administrator settings</summary><form id="recruit-config"><div class="toolbar">'+label('Knowledge base URL','<input id="recruit-kb" type="url" required value="'+esc(data.knowledge_base||'')+'" placeholder="https://…">')+'<button class="btn primary" type="submit">Save link</button></div></form></details>':''))+
     panel('Applications',data.applications.map(a=>'<article class="record-person"><div class="panelheader"><strong>'+esc(a.name)+' · '+esc(a.number)+'</strong><span class="live-status">'+esc(a.state==='Denied'?'Closed':a.state)+'</span></div><p>'+esc(a.kind)+(a.company?' · '+esc(a.company):'')+(a.spec?' · '+esc(a.spec):'')+'</p>'+
-      (a.source?'<p>Source: '+esc(a.source)+(a.referral?' · '+esc(a.referral):'')+'</p>':'')+(a.details?'<p>'+esc(a.details)+'</p>':'')+(a.kind==='Returning'&&a.reference?'<p>Request reference: <strong>'+esc(a.reference)+'</strong></p>':'')+
+      (a.source?'<p>Source: '+esc(a.source)+(a.referral?' · '+esc(a.referral):'')+'</p>':'')+(a.details&&(a.kind!=='Returning'||admin)?'<p>'+esc(a.details)+'</p>':'')+(a.kind==='Returning'&&admin&&a.reference?'<p>Request reference: <strong>'+esc(a.reference)+'</strong></p>':'')+
+      (a.kind==='Returning'?'<div class="return-dossier-actions"><button type="button" class="btn" data-rec-action="return-dossier" data-id="'+esc(a.id)+'" aria-expanded="false" aria-controls="return-dossier-'+esc(a.id)+'">View existing dossier</button><div id="return-dossier-'+esc(a.id)+'" class="return-dossier-preview" hidden></div></div>':'')+
       (a.kind==='New'?'<p class="small muted">'+(a.confirmed?'All applicant acknowledgements recorded.':'Acknowledgements incomplete.')+'</p>':'')+
-      (a.state==='Pending'?'<div class="actions">'+(a.kind==='New'?'<label class="record-check"><input type="checkbox" id="confirm-'+esc(a.id)+'">I confirmed eligibility and completed the Discord walkthrough.</label>':'<label class="record-check"><input type="checkbox" id="confirm-'+esc(a.id)+'">I independently verified the member and confirmed this request reference through their known Discord account.</label>')+'<button class="btn primary" data-rec-action="accept" data-id="'+esc(a.id)+'">Accept</button><button class="btn" data-rec-action="deny" data-id="'+esc(a.id)+'">Decline</button></div>':'')+'</article>').join('')||'<p class="muted">No submitted applications.</p>');
+      (a.state==='Pending'&&a.kind==='Returning'&&(!admin||a.can_decide===false)?'<p class="small muted">Read-only review · administrator approval required.</p>':a.state==='Pending'?'<div class="actions">'+(a.kind==='New'?'<label class="record-check"><input type="checkbox" id="confirm-'+esc(a.id)+'">I confirmed eligibility and completed the Discord walkthrough.</label>':'<label class="record-check"><input type="checkbox" id="confirm-'+esc(a.id)+'">I independently verified the member and confirmed this request reference through their known Discord account.</label>')+'<button class="btn primary" data-rec-action="accept" data-id="'+esc(a.id)+'">Accept</button><button class="btn" data-rec-action="deny" data-id="'+esc(a.id)+'">Decline</button></div>':'')+'</article>').join('')||'<p class="muted">No submitted applications.</p>');
  }
  function render(){
    content.innerHTML='<div class="pagehead"><h1>'+esc(title())+'</h1><button class="btn" data-rec-action="reload">Refresh</button></div><p role="status" id="records-message" class="live-error"></p>'+
@@ -122,12 +142,13 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  document.addEventListener('click',e=>{if(!mode||!data||busy)return;const b=e.target.closest('[data-rec-action]');if(!b)return;
    const a=b.dataset.recAction,id=b.dataset.id;
    if(a==='select-commando'){const number=$('rec-commando')?.value.trim();if(!/^[0-9]{2,3}$/.test(number)){displayError(Error('Enter a 2- or 3-digit Commando number.'));return;}const matches=personnel().filter(p=>p.commando_number===number);if(matches.length!==1){displayError(Error(matches.length?'Commando number is not unique.':'No eligible personnel found with that Commando number.'));return;}selected.add(matches[0].id);if($('rec-picker'))$('rec-picker').innerHTML=recordsPicker();if($('records-message'))$('records-message').textContent=matches[0].name+' selected.';return;}
+   if(a==='return-dossier'){openReturnDossier(id,b);return;}
    if(a==='reload'){reload().catch(displayError);return;}
    if(a==='correct'){correcting=id;render();content.scrollIntoView({block:'start'});return;}
    if(a==='cancel-correct'){correcting=null;render();return;}
    if(a==='award-person'){awardPerson=id;render();content.scrollIntoView({block:'start'});return;}
    if(a==='cancel-award'){awardPerson='';render();return;}
-   if(a==='accept'||a==='deny'){const app=data.applications.find(x=>x.id===id);if(a==='accept'&&!$('confirm-'+id)?.checked){displayError(Error(app?.kind==='Returning'?'Verify the member and request reference first.':'Confirm recruiter walkthrough and eligibility first.'));return;}
+   if(a==='accept'||a==='deny'){const app=data.applications.find(x=>x.id===id);if(!app||(app.kind==='Returning'&&(getSnapshot()?.access?.administrator!==true||app.can_decide===false))){displayError(Error('Administrator approval required.'));return;}if(a==='accept'&&!$('confirm-'+id)?.checked){displayError(Error(app?.kind==='Returning'?'Verify the member and request reference first.':'Confirm recruiter walkthrough and eligibility first.'));return;}
      if(window.confirm((a==='accept'?'Accept':'Decline')+' this application?'))write(a,{id,walkthrough:app?.kind==='New'&&!!$('confirm-'+id)?.checked,identity_verified:app?.kind==='Returning'&&!!$('confirm-'+id)?.checked});}
  });
  document.addEventListener('submit',e=>{if(!mode||!data)return;
