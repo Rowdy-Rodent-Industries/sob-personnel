@@ -24,6 +24,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
       const rows=(arr,fn)=>list(arr,x=>'<div class="history-row">'+fn(x)+'</div>');
       const title=x=>'<strong>'+esc(x.name)+'</strong><span>'+esc(x.date||'')+'</span>';
       body().innerHTML='<p class="muted">'+esc(p.personnel_number)+' · '+esc(p.rank)+' · '+esc(p.status)+'</p>'+
+        (id===snapshot().access.self?panel('My location','<p class="small muted">Set your optional city for the community map. Your name and dossier details are never shown on map markers.</p><button type="button" class="btn" data-go="map">Edit my map location</button>'):'')+
         panel('Qualifications',rows(d.training,title))+panel('Awards',rows(d.awards,title)+(pathway?.service_stars||[]).map(x=>'<p class="record-chip">'+esc(x)+'</p>').join(''))+
         (pathway?.spec?panel('Specialization progression · '+pathway.spec,
           (pathway.requirements||[]).map(x=>'<div class="live-seat">'+esc(x.name)+'<span>'+ (x.passed?'Passed':'Pending')+'</span></div>').join('')+
