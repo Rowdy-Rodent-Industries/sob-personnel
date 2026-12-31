@@ -10,6 +10,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let client, editor, roleViews, records, attendance, command, calendar, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
+  const selfId=()=>snapshot?.access?.self;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
   const modules=['training','assessment','awards','recruitment'];
   const allowedModule=p=>p==='training'?isAdmin()||snapshot?.access?.trainer===true:p==='recruitment'?isAdmin()||snapshot?.access?.recruiter===true||snapshot?.access?.brigade===true:isLeader();
@@ -56,7 +57,7 @@
     return '<section class="panel live-hero"><h1>Republic Command</h1><p>Verified member · Live directory</p></section>'+
       rosterSummary()+
       panel('Portal access','<p class="muted">ORBAT and Personnel now use the live database. View the organization and community personnel directory.</p><div class="actions">'+
-      '<button type="button" class="btn primary" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button><button type="button" class="btn" data-go="attendance">Submit attendance</button></div>')+
+      '<button type="button" class="btn primary" data-go="my-dossier">My Dossier</button><button type="button" class="btn" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button><button type="button" class="btn" data-go="attendance">Submit attendance</button></div>')+
       panel('Database connection','<p>Supabase snapshot received successfully.</p><p class="small muted">Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>');
   }
   // Sort by canonical organization names, never by editable callsigns.
@@ -127,10 +128,10 @@
     const list=snapshot.personnel.filter(p=>(!scoped||canManage(p))&&passesFilter(p)&&(statusFilter==='All personnel'||(statusFilter==='Archived personnel'?archived(p):current(p))) &&
       [p.personnel_number,p.name,p.rank,p.status,assignment(p),p.specialization].join(' ').toLowerCase().includes(term));
     return '<p class="small muted">'+list.length+' records</p><div class="live-table-wrap"><table class="live-table"><thead><tr>'+
-      ['Personnel ID','Name','Rank','Assignment','Billet','Status','Joined','Actions'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
-      (list.length?list.map(p=>'<tr><td>'+esc(p.personnel_number)+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.rank)+'</td><td>'+esc(assignment(p))+'</td><td>'+
+      ['Personnel ID','Commando #','Name','Rank','Assignment','Billet','Status','Joined','Actions'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
+      (list.length?list.map(p=>'<tr><td>'+esc(p.personnel_number)+'</td><td>'+esc(p.commando_number||'—')+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.rank)+'</td><td>'+esc(assignment(p))+'</td><td>'+
       esc(personSlot(p)?.title||'—')+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="dossier" data-id="'+esc(p.id)+'">Dossier</button>'+ (canManage(p)?'<button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button>':'')+(command?.membershipButton(p)||'')+'</td></tr>').join(''):
-      '<tr><td colspan="8" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
+      '<tr><td colspan="9" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
   }
   function personnel() {
     return pageHead('Personnel','Community personnel directory.')+
@@ -216,6 +217,7 @@
     if(target.dataset.action==='refresh'){load();return;}
     if(snapshot&&target.dataset.action==='add-person'&&isAdmin()){editor?.open();return;}
     if(snapshot&&target.dataset.action==='roles'&&isAdmin()){roleViews?.roles();return;}
+    if(snapshot&&(target.dataset.go==='my-dossier'||target.dataset.page==='my-dossier')){if(selfId())roleViews?.dossier(selfId());return;}
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
     if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
