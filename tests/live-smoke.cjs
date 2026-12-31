@@ -5,7 +5,7 @@ const root=path.resolve(__dirname,'..');
 const source=fs.readFileSync(path.join(root,'assets/js/live-portal.js'),'utf8');
 const portal=fs.readFileSync(path.join(root,'portal.html'),'utf8');
 const ready=()=>new Promise(resolve=>setImmediate(resolve));
-const snapshot={access:{administrator:true,leadership:false,scope_roots:[],scope_elements:[]},elements:[{id:'sob',name:'SOB',kind:'brigade'},{id:'arca',parent_id:'sob',name:'Arca',kind:'company'},{id:'alpha',parent_id:'arca',name:'Alpha',kind:'platoon',callsign:'Alor'}],billet_slots:[{id:'s1',element_id:'alpha',title:'CO',seat_number:1},{id:'s2',element_id:'alpha',title:'XO',seat_number:1}],personnel:[{id:'p1',name:'<test>',personnel_number:'0001',rank:'Recruit',status:'Active',billet_slot_id:'s1'},{id:'p2',name:'Retired Test',personnel_number:'0002',rank:'Trooper',status:'Retired'}],read_at:'2026-12-30T12:00:00Z'};
+const snapshot={access:{administrator:true,leadership:false,scope_roots:[],scope_elements:[]},elements:[{id:'sob',name:'SOB',kind:'brigade'},{id:'arca',parent_id:'sob',name:'Arca',kind:'company'},{id:'warden',parent_id:'arca',name:'Warden',kind:'warden'},{id:'zulu',parent_id:'arca',name:'Zulu',kind:'platoon'},{id:'alpha',parent_id:'arca',name:'Alpha',kind:'platoon',callsign:'Alor'},{id:'hq',parent_id:'arca',name:'Company HQ',kind:'headquarters'},{id:'sq1',parent_id:'alpha',name:'Squad 1',kind:'squad'}],billet_slots:[{id:'s1',element_id:'alpha',title:'CO',seat_number:1},{id:'s2',element_id:'alpha',title:'XO',seat_number:1},{id:'a2',element_id:'sq1',title:'2IC',seat_number:1},{id:'t2',element_id:'sq1',title:'Trooper',seat_number:2},{id:'t1',element_id:'sq1',title:'Trooper',seat_number:1},{id:'sl',element_id:'sq1',title:'Squad Lead',seat_number:1}],personnel:[{id:'p1',name:'<test>',personnel_number:'0001',rank:'Recruit',status:'Active',billet_slot_id:'s1'},{id:'p2',name:'Retired Test',personnel_number:'0002',rank:'Trooper',status:'Retired'}],read_at:'2026-12-30T12:00:00Z'};
 async function boot({user={identities:[{provider:'discord'}]},data=snapshot,error=null,pending=null}={}){
  const nodes=new Map(),events={},calls=[];
  const get=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,innerHTML:'',textContent:'',classList:{toggle(){}},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
@@ -23,7 +23,8 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  assert.match(b.get('live-content').innerHTML,/Supabase snapshot received successfully/);
  b.go('orbat');
  assert.match(b.get('live-content').innerHTML,/Alor \(Alpha\)/);
- assert.match(b.get('live-content').innerHTML,/Vacant/);
+ assert.match(b.get('live-content').innerHTML,/live-vacant">Vacant/);
+ const orbat=b.get('live-content').innerHTML;assert.match(orbat,/Company HQ[\s\S]*Alor \(Alpha\)[\s\S]*Zulu[\s\S]*Warden/);assert.match(orbat,/Squad Lead[\s\S]*2IC[\s\S]*Trooper 1[\s\S]*Trooper 2/);
  assert.match(b.get('live-content').innerHTML,/&lt;test&gt;/);
  b.go('personnel');
  assert.match(b.get('live-content').innerHTML,/0001/);
