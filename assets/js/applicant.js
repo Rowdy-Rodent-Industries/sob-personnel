@@ -30,7 +30,7 @@
    return 'Check operation calendar';
  }
  function start(){
-   if(data.application?.state==='Pending'){const app=data.application;content.innerHTML='<h2>Application pending</h2><p>Your request has been submitted. '+(app.kind==='Returning'?'An administrator must verify your identity before linking or restoring your dossier.':'A recruiter will review it.')+' You do not need to apply again.</p>'+(app.kind==='Returning'&&app.reference?'<p>Request reference: <strong>'+esc(app.reference)+'</strong></p><p>Share this reference with command through your known Discord account when asked.</p>':'')+'<a href="./" class="btn">Return to account</a>';return;}
+   if(data.application?.state==='Pending'){const app=data.application;content.innerHTML='<h2>Application submitted — awaiting review</h2><p>Your request has been submitted. '+(app.kind==='Returning'?'An administrator must verify your identity before linking or restoring your dossier.':'A recruiter will review it.')+' You do not need to apply again.</p>'+(app.kind==='Returning'&&app.reference?'<p>Request reference: <strong>'+esc(app.reference)+'</strong></p><p>Share this reference with command through your known Discord account when asked.</p>':'')+'<div class="application-return"><a href="./" class="btn">Return to account</a></div>';return;}
    content.innerHTML='<h2>Choose your application</h2>'+(data.application?.state==='Denied'?'<p>Your previous request was closed. Contact command if you have questions.</p>':'')+
     '<p>Already have a personnel dossier, even if you left the unit? Choose Existing / returning member.</p><div class="actions">'+(data.state==='Returning'?'':'<button class="btn primary" data-kind="New">Apply as a new member</button>')+'<button class="btn" data-kind="Returning">Existing / returning member</button></div>';
  }
@@ -68,6 +68,6 @@
  async function init(){const request=epoch;try{const cfg=window.SOB_SUPABASE_CONFIG;client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{flowType:'pkce',detectSessionInUrl:false,persistSession:true,autoRefreshToken:true,storage:window.sessionStorage,storageKey:'sob-personnel-auth-v1'}});client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){epoch++;data=null;content.textContent='Session ended. Return to your account to sign in.';}});
    const verified=await client.auth.getUser();if(verified.error||!verified.data?.user?.identities?.some(i=>i.provider==='discord'))throw Error('Sign in with Discord first.');
    const intake=await rpc('intake');if(request!==epoch)return;data=intake;start();
- }catch(e){if(request!==epoch)return;content.innerHTML='<p class="live-error">'+esc(e.message)+'</p><a href="./" class="btn">Return to account</a>';}}
+ }catch(e){if(request!==epoch)return;content.innerHTML='<p class="live-error">'+esc(e.message)+'</p><div class="application-return"><a href="./" class="btn">Return to account</a></div>';}}
  init();
 })();

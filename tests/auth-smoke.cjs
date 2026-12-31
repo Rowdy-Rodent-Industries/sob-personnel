@@ -11,7 +11,7 @@ const demo=fs.readFileSync(path.join(root,'demo.html'),'utf8');
 const redirect='https://rowdy-rodent-industries.github.io/sob-personnel/';
 const ready=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function boot({session=null,user=null,sessionError=null,oauthError=null,verifyError=null,context={state:'Applicant',roles:[]},contextError=null,sdk=true,url=redirect}={}) {
+async function boot({session=null,user=null,sessionError=null,oauthError=null,verifyError=null,context={state:'Applicant',roles:[]},contextError=null,application=null,applicationError=null,sdk=true,url=redirect}={}) {
   const elements=new Map(), calls=[];
   const get=id=>{
     if (!elements.has(id)) elements.set(id,{id,textContent:'',dataset:{},hidden:false,disabled:false,handlers:{},
@@ -22,7 +22,7 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   const window={
     location:{href:url,replace(destination){calls.push(['navigate',destination]);}},sessionStorage:{},history:{replaceState(a,b,destination){calls.push(['clean',destination]);}},
     supabase:sdk?{createClient(url,key,options){calls.push(['createClient',url,key,options]);return {
-      async rpc(name){calls.push(['rpc',name]);return {data:context,error:contextError};},
+      async rpc(name,args){calls.push(['rpc',name,args]);return name==='sob_recruitment'?{data:{application},error:applicationError}:{data:context,error:contextError};},
       auth:{
         onAuthStateChange(fn){stateChange=fn;},
         async getSession(){calls.push(['session']);return {data:{session},error:sessionError};},
@@ -82,6 +82,18 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   b=await boot({session:{},user,context:{state:'Returning',roles:[]}});
   assert.equal(b.get('live-portal-link').hidden,false);
   assert.equal(b.get('live-portal-link').href,'apply.html');
+  for(const state of ['Applicant','Returning']){
+    b=await boot({session:{},user,context:{state,roles:[]},application:{state:'Pending'}});
+    assert.match(b.get('auth-access').textContent,/Application submitted — awaiting review/);
+    assert.equal(b.get('live-portal-link').textContent,'View application status');
+    assert.equal(b.get('live-portal-link').href,'apply.html');
+    assert.match(b.get('auth-access-detail').textContent,/do not need to apply again/);
+    assert.equal(b.calls.find(x=>x[1]==='sob_recruitment')[2].p_action,'intake');
+  }
+  b=await boot({session:{},user,application:{state:'Denied'}});
+  assert.equal(b.get('auth-access').textContent,'Applicant');
+  b=await boot({session:{},user,applicationError:{message:'unavailable'}});
+  assert.equal(b.get('auth-access').textContent,'Applicant');
   b=await boot({session:{},user,contextError:{message:'missing migration'}});
   assert.equal(b.get('auth-access').textContent,'Access not verified');
   assert.equal(b.get('auth-status').dataset.kind,'');

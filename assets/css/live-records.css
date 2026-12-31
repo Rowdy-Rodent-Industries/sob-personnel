@@ -2,6 +2,7 @@
 .application-shell { max-width:850px; margin:24px auto; padding:0 18px; }
 .application-shell .topbar { margin-bottom:18px; }
 .application-shell .live-hero { padding:25px; margin-bottom:18px; }
+.application-return { margin-top:24px; }
 .application-fields { display:grid; gap:16px; margin:18px 0; }
 .application-fields label,.record-filters label { display:flex; flex-direction:column; gap:7px; }
 .application-fields ul,.progression-list { padding-left:23px; margin:8px 0 16px; }

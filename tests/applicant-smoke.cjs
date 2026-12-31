@@ -26,6 +26,6 @@ async function submit(elements){get('apply-form').elements=elements;await handle
  assert.match(get('application-content').innerHTML,/three operations/);
  await submit([check('orientation')]);await submit([check('discord')]);await submit([field('source','Friends'),field('referral','Test Friend')]);
  assert.equal(calls.at(-1).p_action,'submit');assert.equal(calls.at(-1).p_data.discord,true);assert.equal(calls.at(-1).p_data.source,'Friends');
- assert.match(get('application-content').innerHTML,/Application pending/);
+ assert.match(get('application-content').innerHTML,/Application submitted — awaiting review/);assert.match(get('application-content').innerHTML,/class="application-return"/);
  console.log('PASS: verified applicant, six steps, four-digit ID, Warden path, eligibility, consent and submit.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

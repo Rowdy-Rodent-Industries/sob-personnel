@@ -18,7 +18,7 @@ async function boot(state='Applicant',application=null){
  a.click('New');assert.match(a.content.innerHTML,/Friday · Kilo[\s\S]*Saturday · Arca[\s\S]*Sunday · Grey/);
  await a.submit({name:'New',number:'1234',company:'kilo',spec:'ARC'});assert.equal(a.calls.at(-1)[1].kind,'New');assert.match(a.content.innerHTML,/Kilo[\s\S]*Arca[\s\S]*Grey/);
  await a.submit({});assert.match(a.content.innerHTML,/Complete specialization training/);assert.match(a.content.innerHTML,/ARC training/);assert.doesNotMatch(a.content.innerHTML,/VCT/);
- a=await boot();a.click('Returning');await a.submit({name:'Existing',number:'4321',details:'Link my existing dossier'});assert.equal(a.calls.at(-1)[1].kind,'Returning');assert.match(a.content.innerHTML,/abc123def456/);assert.match(a.content.innerHTML,/Application pending/);
+ a=await boot();a.click('Returning');await a.submit({name:'Existing',number:'4321',details:'Link my existing dossier'});assert.equal(a.calls.at(-1)[1].kind,'Returning');assert.match(a.content.innerHTML,/abc123def456/);assert.match(a.content.innerHTML,/Application submitted — awaiting review/);assert.match(a.content.innerHTML,/class="application-return"/);
  a=await boot('Returning');assert.doesNotMatch(a.content.innerHTML,/Apply as a new member/);assert.match(a.content.innerHTML,/Existing \/ returning member/);
  a=await boot('Applicant',{kind:'Returning',state:'Pending',reference:'abc123def456'});assert.match(a.content.innerHTML,/abc123def456/);assert.doesNotMatch(a.content.innerHTML,/data-kind=/);
  console.log('PASS: new and existing-member intake, Friday-Sunday order, VCT removed from progression, command verification reference and pending state.');

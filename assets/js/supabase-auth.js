@@ -11,6 +11,7 @@
   const status = byId('auth-status');
   let client = null;
   let busy = false;
+  let sessionEpoch = 0;
 
   function message(text, kind = '') {
     status.textContent = text;
@@ -29,20 +30,20 @@
     message(text, kind);
   }
 
-  function showVerified(user, context = null) {
+  function showVerified(user, context = null, pendingApplication = false) {
     // Metadata is display-only, never used to decide what the user may access.
     const meta = user.user_metadata || {};
     byId('auth-name').textContent = meta.full_name || meta.name || meta.preferred_username || 'Discord user';
-    byId('auth-access').textContent = context?.state || 'Access not verified';
+    byId('auth-access').textContent = pendingApplication ? 'Application submitted — awaiting review' : context?.state || 'Access not verified';
     const isAdmin=context?.state==='Administrator' && context.roles?.some(r=>r.id==='administrator' && r.scope_element_id===null);
     const canOpen=isAdmin || context?.state==='Member';
     const canApply=['Applicant','Returning'].includes(context?.state);
     const portalLink=byId('live-portal-link');
     portalLink.hidden=!(canOpen||canApply);
     portalLink.href=canApply?'apply.html':'portal.html';
-    portalLink.textContent=canApply?'Apply or return':'Open live portal';
+    portalLink.textContent=canApply?(pendingApplication?'View application status':'Apply or return'):'Open live portal';
     byId('auth-access-detail').textContent = context
-      ? canOpen ? 'Your account is verified. Open the personnel portal.' : canApply ? 'Apply as a new member or request access to an existing dossier.' : 'Your account is verified. Access is not yet available.'
+      ? canOpen ? 'Your account is verified. Open the personnel portal.' : canApply ? (pendingApplication ? 'Your application has been submitted and is awaiting review. You do not need to apply again.' : 'Apply as a new member or request access to an existing dossier.') : 'Your account is verified. Access is not yet available.'
       : 'Discord sign-in succeeded, but portal access could not be verified. Contact an administrator.';
     userPanel.hidden = false;
     signIn.hidden = true;
@@ -124,7 +125,7 @@
         }
       });
       client.auth.onAuthStateChange(event => {
-        if (event === 'SIGNED_OUT') showSignedOut('Signed out.');
+        if (event === 'SIGNED_OUT') { sessionEpoch++; showSignedOut('Signed out.'); }
       });
       const {data, error} = await client.auth.getSession();
       clearCallbackParameters();
@@ -151,13 +152,24 @@
       }
       // No role or account ID is supplied by the client. The RPC uses auth.uid()
       // and a verified provider identity; its response is for display only.
+      const request = sessionEpoch;
       let context = null;
       try {
         const result = await client.rpc('sob_get_access_context');
         if (!result.error && ['Administrator','Member','Applicant','Returning'].includes(result.data?.state)
             && Array.isArray(result.data.roles)) context = result.data;
       } catch { /* Keep verified sign-in visible, but never infer permissions. */ }
-      showVerified(user, context);
+      // Check only the signed-in applicant's own intake state. A failed lookup
+      // must never be interpreted as a submitted application or grant access.
+      let pendingApplication = false;
+      if (['Applicant','Returning'].includes(context?.state)) {
+        try {
+          const intake = await client.rpc('sob_recruitment',{p_action:'intake',p_data:{}});
+          pendingApplication = !intake.error && intake.data?.application?.state === 'Pending';
+        } catch { /* Preserve the normal application link if status is unavailable. */ }
+      }
+      if (request !== sessionEpoch) return;
+      showVerified(user, context, pendingApplication);
       // Only route after a fresh OAuth callback; Account remains accessible.
       if (hadCode && ['Applicant','Returning'].includes(context?.state)) window.location.replace('apply.html');
     } catch {
