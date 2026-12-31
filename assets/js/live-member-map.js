@@ -21,7 +21,7 @@ window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
   const el=$('member-map-canvas');if(!el)return;
   if(typeof L==='undefined'){el.innerHTML='<p class="muted">Map tiles unavailable. Please reload the page.</p>';return;}
   map=L.map(el,{scrollWheelZoom:false}).setView([20,0],2);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:15,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  L.tileLayer('https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap contributors &copy; CARTO',errorTileUrl:''}).addTo(map);
   layer=L.layerGroup().addTo(map);
   const bounds=[];
   for(const c of cities){
@@ -41,7 +41,7 @@ window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
    mine=d.mine||null;
    content.innerHTML='<div class="pagehead"><h1>Community Map</h1><p class="muted">Opt-in city markers · no member identities</p></div>'+
     '<section class="panel"><div id="member-map-canvas" class="member-map-canvas" aria-label="Map of opted-in member cities"></div>'+
-    '<p class="small muted">'+d.cities.length+' cities displayed. Cities with fewer than three opted-in members are suppressed for privacy. Map imagery from OpenStreetMap.</p></section>'+form();
+    '<p class="small muted">'+d.cities.length+' cities displayed. Cities with fewer than three opted-in members are suppressed for privacy. Dark basemap by CARTO, with OpenStreetMap data.</p></section>'+form();
    draw(d.cities);
   }catch(e){if(request===epoch)content.innerHTML='<section class="panel"><h2>Community Map unavailable</h2><p class="live-error">'+safe(e.message)+'</p></section>';}
  }
