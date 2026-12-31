@@ -1,10 +1,10 @@
 'use strict';
 window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
  const $=id=>document.getElementById(id);
- let epoch=0,map=null,layer=null,mine=null,busy=false;
+ let epoch=0,mine=null,busy=false;
  const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  async function rpc(action,data={}){const r=await client.rpc('sob_member_map',{p_action:action,p_data:data});if(r.error)throw Error(r.error.message);return r.data;}
- function close(){epoch++;if(map){map.remove();map=null;layer=null;}}
+ function close(){epoch++;}
  function notice(t){if($('map-message'))$('map-message').textContent=t;}
  function form(){
   return '<section class="panel"><div class="panelheader"><h2>My city · Dossier settings</h2></div>'+
@@ -19,19 +19,20 @@ window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
  }
  function draw(cities){
   const el=$('member-map-canvas');if(!el)return;
-  if(typeof L==='undefined'){el.innerHTML='<p class="muted">Map tiles unavailable. Please reload the page.</p>';return;}
-  map=L.map(el,{scrollWheelZoom:false}).setView([20,0],2);
-  L.tileLayer('https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'&copy; OpenStreetMap contributors &copy; CARTO',errorTileUrl:''}).addTo(map);
-  layer=L.layerGroup().addTo(map);
-  const bounds=[];
+  const pins=document.createElement('div');pins.className='member-map-pins';
+  let displayed=0;
   for(const c of cities){
-   const lat=Number(c.latitude),lon=Number(c.longitude);
-   if(!Number.isFinite(lat)||!Number.isFinite(lon))continue;
-   L.circleMarker([lat,lon],{radius:7,color:'#6de8ff',fillColor:'#18b6dd',fillOpacity:.85,weight:2}).bindPopup('<strong>'+safe(c.city)+'</strong><div>'+safe([c.region,c.country].filter(Boolean).join(', '))+'</div><small>'+Number(c.count)+' members</small>').addTo(layer);
-   bounds.push([lat,lon]);
+   const lat=Number(c.latitude),lon=Number(c.longitude),count=Number(c.count);
+   if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180||!Number.isFinite(count)||count<3)continue;
+   const pin=document.createElement('button');pin.type='button';pin.className='member-map-pin';
+   pin.style.left=((lon+180)/360*100)+'%';pin.style.top=((90-lat)/180*100)+'%';
+   const location=[c.city,c.region,c.country].filter(Boolean).join(', ');
+   pin.setAttribute('aria-label',location+': '+count+' members');pin.title=location+' · '+count+' members';
+   const label=document.createElement('span');label.className='member-map-pin-label';label.textContent=location+' · '+count+' members';
+   pin.appendChild(label);pins.appendChild(pin);displayed++;
   }
-  if(bounds.length)map.fitBounds(bounds,{padding:[35,35],maxZoom:7});
-  setTimeout(()=>map?.invalidateSize(),80);
+  el.appendChild(pins);
+  const summary=$('member-map-summary');if(summary)summary.textContent=displayed+' cities displayed. Cities with fewer than three opted-in members are suppressed for privacy. Static world map · no zoom or third-party map tiles.';
  }
  async function open(){
   close();const request=++epoch;
@@ -40,8 +41,8 @@ window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
    const d=await rpc('list');if(request!==epoch)return;
    mine=d.mine||null;
    content.innerHTML='<div class="pagehead"><h1>Community Map</h1><p class="muted">Opt-in city markers · no member identities</p></div>'+
-    '<section class="panel"><div id="member-map-canvas" class="member-map-canvas" aria-label="Map of opted-in member cities"></div>'+
-    '<p class="small muted">'+d.cities.length+' cities displayed. Cities with fewer than three opted-in members are suppressed for privacy. Dark basemap by CARTO, with OpenStreetMap data.</p></section>'+form();
+    '<section class="panel"><div id="member-map-canvas" class="member-map-canvas" aria-label="Map of opted-in member cities"><img src="assets/img/world-map.svg" alt="World map" draggable="false"></div>'+
+    '<p id="member-map-summary" class="small muted">Cities with fewer than three opted-in members are suppressed for privacy.</p></section>'+form();
    draw(d.cities);
   }catch(e){if(request===epoch)content.innerHTML='<section class="panel"><h2>Community Map unavailable</h2><p class="live-error">'+safe(e.message)+'</p></section>';}
  }
