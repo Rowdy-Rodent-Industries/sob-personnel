@@ -8,7 +8,7 @@ window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
  function notice(t){if($('map-message'))$('map-message').textContent=t;}
  function form(){
   return '<section class="panel"><div class="panelheader"><h2>My city · Dossier settings</h2></div>'+
-   '<p class="small muted">Optional. No address or name is shown. Only cities with at least three opted-in members appear on the community map. Your city is hidden by default.</p>'+
+   '<p class="small muted">Optional. No address or name is shown. Every opted-in city can appear on the community map, including cities with one member. Your city is hidden by default.</p>'+
    '<form id="member-map-form"><div class="personnel-fields">'+
    '<label>City<input id="member-city" maxlength="100" required value="'+safe(mine?.city||'')+'"></label>'+
    '<label>State / Province<input id="member-region" maxlength="100" value="'+safe(mine?.region||'')+'"></label>'+
@@ -23,7 +23,7 @@ window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
   let displayed=0;
   for(const c of cities){
    const lat=Number(c.latitude),lon=Number(c.longitude),count=Number(c.count);
-   if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180||!Number.isFinite(count)||count<3)continue;
+   if(!Number.isFinite(lat)||!Number.isFinite(lon)||lat < -90||lat > 90||lon < -180||lon > 180||!Number.isFinite(count)||count<1)continue;
    const pin=document.createElement('button');pin.type='button';pin.className='member-map-pin';
    pin.style.left=((lon+180)/360*100)+'%';pin.style.top=((90-lat)/180*100)+'%';
    const location=[c.city,c.region,c.country].filter(Boolean).join(', ');
@@ -32,7 +32,7 @@ window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
    pin.appendChild(label);pins.appendChild(pin);displayed++;
   }
   el.appendChild(pins);
-  const summary=$('member-map-summary');if(summary)summary.textContent=displayed+' cities displayed. Cities with fewer than three opted-in members are suppressed for privacy. Static world map · no zoom or third-party map tiles.';
+  const summary=$('member-map-summary');if(summary)summary.textContent=displayed+' cities displayed. Only opted-in locations appear. Static world map · no zoom or third-party map tiles.';
  }
  async function open(){
   close();const request=++epoch;
@@ -42,7 +42,7 @@ window.SOBMemberMap=({client,getSnapshot,esc,content})=>{
    mine=d.mine||null;
    content.innerHTML='<div class="pagehead"><h1>Community Map</h1><p class="muted">Opt-in city markers · no member identities</p></div>'+
     '<section class="panel"><div id="member-map-canvas" class="member-map-canvas" aria-label="Map of opted-in member cities"><img src="assets/img/world-map.svg" alt="World map" draggable="false"></div>'+
-    '<p id="member-map-summary" class="small muted">Cities with fewer than three opted-in members are suppressed for privacy.</p></section>'+form();
+    '<p id="member-map-summary" class="small muted">Only opted-in member cities are shown.</p></section>'+form();
    draw(d.cities);
   }catch(e){if(request===epoch)content.innerHTML='<section class="panel"><h2>Community Map unavailable</h2><p class="live-error">'+safe(e.message)+'</p></section>';}
  }
