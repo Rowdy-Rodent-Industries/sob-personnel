@@ -17,7 +17,7 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  const groupItems=()=>[{id:'',name:'All groups'},{id:'unbilleted',name:'Unbilleted / reserves'},...getSnapshot().elements.filter(e=>element(e.parent_id)?.kind==='brigade')];
  function subgroupItems(){return [{id:'',name:'All elements'},...getSnapshot().elements.filter(e=>group&&inElement(e.id,group)).map(e=>({id:e.id,name:elementName(e.id)}))];}
  function personnel(){return getSnapshot().personnel.filter(p=>data.allowed.includes(p.id));}
- function filtered(){const term=memberTerm.trim().toLowerCase();return personnel().filter(p=>{const el=slot(p)?.element_id;return (!group||(group==='unbilleted'?!el:inElement(el,group)))&&(!subgroup||inElement(el,subgroup))&&[p.personnel_number,p.name,p.rank,elementName(el)].join(' ').toLowerCase().includes(term);});}
+ function filtered(){const term=memberTerm.trim().toLowerCase();return personnel().filter(p=>{const el=slot(p)?.element_id;return (!group||(group==='unbilleted'?!el:inElement(el,group)))&&(!subgroup||inElement(el,subgroup))&&[p.personnel_number,p.commando_number,p.name,p.rank,elementName(el)].join(' ').toLowerCase().includes(term);});}
  function filterControls(){return '<div class="record-filters">'+label('Company / HQ',select('rec-group',groupItems(),group))+label('Element',select('rec-subgroup',subgroupItems(),subgroup))+label('Find personnel','<input id="rec-person-search" type="search" value="'+esc(memberTerm)+'" placeholder="Name or number">')+'</div>';}
  const trainingOrder=['Basic','Core','Specialization','Detachment','Leadership','Additional'];
  const trainingCatalog=()=>[...(data?.catalog||[])].filter(x=>!(/\\bVCT\\b/i.test(x.name)||/\\bVCT\\b/i.test(x.id))).sort((a,b)=>trainingOrder.indexOf(a.category==='Basic Training'?'Basic':a.category)-trainingOrder.indexOf(b.category==='Basic Training'?'Basic':b.category)||a.name.localeCompare(b.name));
@@ -58,7 +58,7 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
      label('Result',select('rec-result',['Passed','Failed','Incomplete'].map(x=>({id:x,name:x})),h?.result||'Passed'))+
      label('Date','<input id="rec-date" required type="date" value="'+esc(h?.date||date())+'" max="'+date()+'">')+
      label('Notes','<textarea id="rec-notes" rows="3" maxlength="2000">'+esc(h?.notes||'')+'</textarea>')+'</div>'+
-     (h?'<p>Correcting: '+esc(personName(h.personnel_id))+' · '+esc(h.name)+'</p>':filterControls()+'<div id="rec-picker">'+recordsPicker()+'</div>')+
+     (h?'<p>Correcting: '+esc(personName(h.personnel_id))+' · '+esc(h.name)+'</p>':(mode==='assessment'?'<div class="record-filters">'+label('Commando number','<input id="rec-commando" inputmode="numeric" pattern="[0-9]{2,3}" maxlength="3" placeholder="e.g. 42 or 156">')+'<button type="button" class="btn" data-rec-action="select-commando">Add by Commando #</button></div>':'')+filterControls()+'<div id="rec-picker">'+recordsPicker()+'</div>')+
      '<div class="actions"><button class="btn primary" type="submit">'+(h?'Save correction':'Save results')+'</button>'+(h?'<button class="btn" type="button" data-rec-action="cancel-correct">Cancel</button>':'')+'</div></form>');
  }
  function awardRows(){
@@ -107,6 +107,7 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  });
  document.addEventListener('click',e=>{if(!mode||!data||busy)return;const b=e.target.closest('[data-rec-action]');if(!b)return;
    const a=b.dataset.recAction,id=b.dataset.id;
+   if(a==='select-commando'){const number=$('rec-commando')?.value.trim();if(!/^[0-9]{2,3}$/.test(number)){displayError(Error('Enter a 2- or 3-digit Commando number.'));return;}const matches=personnel().filter(p=>p.commando_number===number);if(matches.length!==1){displayError(Error(matches.length?'Commando number is not unique.':'No eligible personnel found with that Commando number.'));return;}selected.add(matches[0].id);if($('rec-picker'))$('rec-picker').innerHTML=recordsPicker();if($('records-message'))$('records-message').textContent=matches[0].name+' selected.';return;}
    if(a==='reload'){reload().catch(displayError);return;}
    if(a==='correct'){correcting=id;render();content.scrollIntoView({block:'start'});return;}
    if(a==='cancel-correct'){correcting=null;render();return;}
