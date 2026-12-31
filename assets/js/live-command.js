@@ -112,14 +112,18 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   }
   function callsignEditor(){
     if(!leader()||!callsignAllowed.length)return;
-    const options=callsignAllowed.map(id=>({id,name:path(id)}));
+    const companies=callsignCompanies();
+    const selected=companies.length===1?companies[0].id:'';
     show('Edit platoon / squad callsigns','<form id="command-callsign-form">'+
-      label('Element',select('command-callsign-element',options))+
+      label('Company',select('command-callsign-company',[{id:'',name:'Select company'},...companies],selected))+
+      label('Element',select('command-callsign-element',callsignOptions(selected)))+
       label('Callsign','<input id="command-callsign-value" maxlength="50" placeholder="Optional display callsign">')+
       '<p class="small muted">Official names, billets and permissions remain unchanged. Only authorized company elements are editable.</p>'+
       '<button class="btn primary" type="submit">Save callsign</button></form>'+message);
     mode='set_callsign';fillCallsign();
   }
+  function callsignCompanies(){return snap().elements.filter(e=>e.kind==='company'&&callsignAllowed.some(id=>belongs(id,e.id))).map(e=>({id:e.id,name:e.name}));}
+  function callsignOptions(company){return [{id:'',name:'Select element'},...callsignAllowed.filter(id=>company&&belongs(id,company)).map(id=>({id,name:path(id)}))];}
   function fillCallsign(){
     const id=$('command-callsign-element')?.value;
     if($('command-callsign-value'))$('command-callsign-value').value=element(id)?.callsign||'';
@@ -188,7 +192,7 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(a==='dossier')openDossier(b.dataset.target);
   });
   document.addEventListener('submit',e=>{
-    if(e.target.id==='command-callsign-form'){e.preventDefault();const id=$('command-callsign-element').value;const old=element(id)?.callsign||'';save('set_callsign',{element_id:id,callsign:$('command-callsign-value').value,previous_callsign:old});}
+    if(e.target.id==='command-callsign-form'){e.preventDefault();const id=$('command-callsign-element').value;if(!callsignAllowed.includes(id)||!belongs(id,$('command-callsign-company').value)){notice('Select an authorized company and element.');return;}const old=element(id)?.callsign||'';save('set_callsign',{element_id:id,callsign:$('command-callsign-value').value,previous_callsign:old});}
     if(e.target.id==='command-team-form'){e.preventDefault();save(mode,{shop_id:currentShop,team_id:currentTeam,name:$('command-team-name').value});}
     if(e.target.id==='command-staff-form'){e.preventDefault();if(!currentPerson)return;
       const memberships=Array.from(body().querySelectorAll('[data-shop-check]:checked')).map(c=>({shop_id:c.dataset.shopCheck,team_id:$('command-team-'+c.dataset.shopCheck).value||null}));
@@ -196,6 +200,7 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   });
   document.addEventListener('input',e=>{if(e.target.id==='command-audit-search'){auditTerm=e.target.value;}if(e.target.id==='command-person-search'){const list=staffOptions(e.target.value);if(!list.some(p=>p.id===currentPerson)){currentPerson='';$('command-memberships').innerHTML=membershipFields();}$('command-person').innerHTML=opts(list,currentPerson);}});
   document.addEventListener('change',e=>{
+    if(e.target.id==='command-callsign-company'){$('command-callsign-element').innerHTML=opts(callsignOptions(e.target.value));$('command-callsign-element').value='';fillCallsign();}
     if(e.target.id==='command-callsign-element')fillCallsign();
     if(e.target.id==='command-audit-search')auditEditor(0);
     if(e.target.id==='command-person'){currentPerson=e.target.value;$('command-memberships').innerHTML=membershipFields();}
@@ -205,3 +210,4 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   dialog().addEventListener('cancel',e=>{e.preventDefault();if(!busy)close();});
   return {teamControls,shopControls,membershipButton,dashboardShell,loadDashboard,loadInbox,reset};
 };
+

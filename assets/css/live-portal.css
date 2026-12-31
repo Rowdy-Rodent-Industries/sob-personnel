@@ -151,3 +151,25 @@
 .live-homecards .homecardcopy p { margin:5px 0 0; min-height:0; font-size:13px; }
 .live-home-connection { margin:20px 0 5px; }
 @media(max-width:550px){ .live-homehero { min-height:210px; padding:22px; } .live-homecards { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; } .live-homecards .homecardcopy { padding:10px; } .live-homecards .homecardcopy h3 { font-size:16px; } }
+
+
+/* Compact organization explorer and access manager. */
+.orbat-toolbar{margin:0 0 16px;align-items:end;flex-wrap:wrap}
+.orbat-companies{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:10px 0 16px}
+.orbat-companies>.live-org-node{margin:0;background:var(--panel)}
+.live-org-node>summary{align-items:center;position:relative;justify-content:flex-start;gap:10px}
+.live-org-node>summary::before{content:'›';font-size:18px;color:var(--accent);transition:transform .15s}
+.live-org-node[open]>summary::before{transform:rotate(90deg)}
+.live-org-node>summary small{margin-left:auto;white-space:nowrap}
+.org-company>summary{padding:16px;font-size:1.05rem}
+.grant-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+.grant-layout section,#grant-scope-section{border:1px solid var(--line);border-radius:8px;padding:15px;margin-bottom:12px}
+.grant-options{display:grid;gap:7px;max-height:300px;overflow:auto}
+.grant-option{display:flex!important;align-items:flex-start;gap:10px;padding:9px;border:1px solid var(--line);border-radius:6px;cursor:pointer}
+.grant-option input{width:auto!important;margin-top:3px;flex:none}
+.grant-option small{display:block;margin-top:3px}
+.grant-option:has(input:checked){border-color:#51bacf;background:rgba(81,186,207,.08)}
+.grant-layout h3,#grant-scope-section h3{margin:0 0 12px}
+.reserve-request-row{padding:10px 0;border-top:1px solid var(--line)}
+.reserve-decision{padding-bottom:15px}
+@media(max-width:700px){.grant-layout{grid-template-columns:1fr}.orbat-toolbar{align-items:stretch}.live-org-node>summary{flex-wrap:wrap}}

@@ -8,7 +8,7 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, roleViews, records, attendance, command, calendar, memberMap, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
+  let client, editor, roleViews, records, attendance, command, calendar, memberMap, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', orbatGroup='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const selfId=()=>snapshot?.access?.self;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
@@ -98,7 +98,7 @@
     ].filter(([id])=>!modules.includes(id)||allowedModule(id));
     return '<section class="homehero live-homehero"><div class="hero-copy"><div class="eyebrow">Special Operations Brigade</div><h1>Republic Command</h1><p>Your service record, unit resources and operational information in one place.</p><div class="row">'+
       '<button type="button" class="btn primary" data-go="my-dossier">My Dossier</button>'+
-      (isLeader()?'<button type="button" class="btn" data-go="dashboard">Command dashboard</button>':'')+'</div></div></section>'+
+      (selfId()?'<button type="button" class="btn" data-action="reserve-requests">Reserve requests</button>':'')+(isLeader()?'<button type="button" class="btn" data-go="dashboard">Command dashboard</button>':'')+'</div></div></section>'+
       '<section class="home-section"><h2>Personnel resources</h2><div class="grid homecards live-homecards">'+cards.map(([id,title,desc,art])=>
         '<button type="button" class="homecard" data-go="'+esc(id)+'"><div class="homeart art-'+art+'" aria-hidden="true"></div><div class="homecardcopy"><h3>'+esc(title)+'</h3><p>'+esc(desc)+'</p></div></button>').join('')+
       '</div></section><p class="small muted live-home-connection">Supabase snapshot received successfully. Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>';
@@ -113,6 +113,8 @@
   }
   function billetPriority(s) {
     const title=s.title.toLowerCase();
+    const brigadeOrder=['brigade commander','brigade xo','brigade ncoic','brigade s-shop commander','brigade advisor'];
+    if(brigadeOrder.includes(title))return brigadeOrder.indexOf(title);
     if(/\bco$|^squad lead$|^section lead$/.test(title))return 0;
     if(/\bxo$|^2ic$/.test(title))return 1;
     if(title==='3ic')return 2;
@@ -128,25 +130,32 @@
     const next=new Set(seen);next.add(e.id);
     const children=snapshot.elements.filter(x=>x.parent_id===e.id).sort((a,b)=>elementPriority(a)-elementPriority(b)||naturalOrder(a.name,b.name));
     const seats=snapshot.billet_slots.filter(s=>s.element_id===e.id).sort((a,b)=>billetPriority(a)-billetPriority(b)||naturalOrder(a.title,b.title)||a.seat_number-b.seat_number);
-    const occupied=seats.filter(s=>currentPeople().some(p=>p.billet_slot_id===s.id)).length;
+    const branchSeats=snapshot.billet_slots.filter(s=>belongsTo(s.element_id,e.id));
+    const occupiedSet=occupiedSlots();
+    const occupied=branchSeats.filter(s=>occupiedSet.has(s.id)).length;
     const title=e.callsign?e.callsign+' ('+e.name+')':e.name;
-    return '<details class="live-org-node" '+(open?'open':'')+'><summary><strong>'+esc(title)+'</strong>'+
-      '<small class="muted">'+(seats.length?occupied+' / '+seats.length+' filled':children.length+' elements')+'</small></summary>'+
+    return '<details class="live-org-node org-'+esc(e.kind)+'" '+(open?'open':'')+'><summary><strong>'+esc(title)+'</strong>'+
+      '<small class="muted">'+(branchSeats.length?occupied+' / '+branchSeats.length+' filled':children.length+' elements')+'</small></summary>'+
       '<div class="live-org-children">'+seats.map(s=>{
         const p=currentPeople().find(p=>p.billet_slot_id===s.id);
         return '<div class="live-seat'+(p?'':' vacant-seat')+'"><span>'+esc(s.title)+(seats.filter(x=>x.title===s.title).length>1?' '+s.seat_number:'')+'</span>'+
           (p?'<strong>'+esc(p.name)+'</strong>':'<small class="live-vacant">Vacant</small>')+'</div>';
       }).join('')+children.map(c=>orgNode(c,next,c.kind==='headquarters')).join('')+'</div></details>';
   }
-  function orbat() {
+  function orbatContents(){
     const root=snapshot.elements.find(e=>e.kind==='brigade');
     const rootChildren=root?snapshot.elements.filter(e=>e.parent_id===root.id):[];
-    const hq=rootChildren.filter(e=>e.kind!=='company'), companies=rootChildren.filter(e=>e.kind==='company');
+    const hq=rootChildren.filter(e=>e.kind!=='company').sort((a,b)=>elementPriority(a)-elementPriority(b)||naturalOrder(a.name,b.name)), companies=rootChildren.filter(e=>e.kind==='company').sort((a,b)=>naturalOrder(a.name,b.name));
+    return (orbatGroup===''||orbatGroup==='hq'?panel('Brigade headquarters',hq.map(e=>orgNode(e,new Set(),e.kind==='headquarters')).join('')):'')+
+      '<div class="orbat-companies">'+companies.filter(e=>!orbatGroup||orbatGroup===e.id).map(e=>orgNode(e,new Set(),orbatGroup===e.id)).join('')+'</div>'+
+      (!orbatGroup||orbatGroup==='unassigned'?panel('Unbilleted and reserves','<div class="live-org-grid">'+['Unbilleted','Reserves'].map(label=>'<details class="live-org-node"><summary><strong>'+label+'</strong><small class="muted">'+currentPeople().filter(p=>assignment(p)===label).length+' personnel</small></summary><div class="live-org-children">'+
+        (currentPeople().filter(p=>assignment(p)===label).map(p=>'<div class="live-seat">'+esc(p.name)+'<small>'+esc(p.rank)+'</small></div>').join('')||'<p class="muted small">No personnel</p>')+'</div></details>').join('')+'</div>'):'');
+  }
+  function orbat() {
+    const companies=snapshot.elements.filter(e=>e.kind==='company').sort((a,b)=>naturalOrder(a.name,b.name));
+    if(!['','hq','unassigned',...companies.map(e=>e.id)].includes(orbatGroup))orbatGroup='';
     return pageHead('ORBAT','Live organization and authorized billet slots.')+rosterSummary()+
-      panel('Brigade headquarters',hq.map(e=>orgNode(e,new Set(),true)).join(''))+
-      '<div class="live-org-grid">'+companies.map(e=>panel(e.name,orgNode(e,new Set(),true))).join('')+'</div>'+
-      panel('Unbilleted and reserves','<div class="live-org-grid">'+['Unbilleted','Reserves'].map(label=>'<div><h3>'+label+'</h3>'+
-        (currentPeople().filter(p=>assignment(p)===label).map(p=>'<div class="live-seat">'+esc(p.name)+'<small>'+esc(p.rank)+'</small></div>').join('')||'<p class="muted small">No personnel</p>')+'</div>').join('')+'</div>');
+      '<div class="toolbar orbat-toolbar"><label>Show <select id="orbat-group">'+filterOptions([{id:'',name:'All companies and HQ'},{id:'hq',name:'Brigade / Warden HQ'},...companies,{id:'unassigned',name:'Unbilleted / reserves'}],orbatGroup)+'</select></label><button class="btn" data-action="orbat-expand">Expand all</button><button class="btn" data-action="orbat-collapse">Collapse all</button></div><div id="orbat-tree">'+orbatContents()+'</div>';
   }
   function belongsTo(id,ancestor) {
     const seen=new Set();
@@ -204,6 +213,7 @@
     return pageHead('Leadership dashboard','Your authorized personnel scope.')+(command?.dashboardShell()||'')+
       (command?'':'<div class="live-kpis">'+kpi('Personnel in scope',count)+kpi('Assigned scopes',isAdmin()?'All':scope.length)+'</div>')+
       (isAdmin()||snapshot.access.brigade?panel('Sign-up compliance','<button class="btn primary" data-go="strikes">Open brigade strike register</button>'):'')+
+      (isAdmin()?panel('Reserve requests','<button class="btn" data-action="reserve-requests">Review reserve requests'+(snapshot.reserve_pending_count?' · '+esc(snapshot.reserve_pending_count)+' pending':'')+'</button>'):'')+
       panel('Jurisdiction',isAdmin()?'<p>All brigade elements.</p>':scope.map(id=>'<p>'+esc(elementName(id)==='—'?'Brigade':elementName(id))+'</p>').join(''))+
       panel('Personnel in scope','<div class="toolbar"><label>Search <input class="live-search" id="live-search" value="'+esc(query)+'" placeholder="Name or number"></label>'+filters()+'</div><div id="live-personnel-results">'+personnelRows(true)+'</div>');
   }
@@ -265,6 +275,8 @@
     if(!target)return;
     if(target.dataset.action==='refresh'){load();return;}
     if(snapshot&&target.dataset.action==='add-person'&&isAdmin()){editor?.open();return;}
+    if(snapshot&&target.dataset.action==='reserve-requests'){roleViews?.reserves();return;}
+    if(snapshot&&page==='orbat'&&['orbat-expand','orbat-collapse'].includes(target.dataset.action)){for(const node of ($('orbat-tree').querySelectorAll?.('details')||[]))node.open=target.dataset.action==='orbat-expand';return;}
     if(snapshot&&target.dataset.action==='roles'&&isAdmin()){roleViews?.roles();return;}
     if(snapshot&&(target.dataset.go==='my-dossier'||target.dataset.page==='my-dossier')){if(selfId())roleViews?.dossier(selfId());return;}
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
@@ -276,6 +288,7 @@
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
   });
   document.addEventListener('change',e=>{
+    if(snapshot&&e.target.id==='orbat-group'){orbatGroup=e.target.value;$('orbat-tree').innerHTML=orbatContents();}
     if(snapshot&&e.target.id==='filter-group'){groupFilter=e.target.value;elementFilter='';$('filter-element').innerHTML=filterOptions(filterElements(),'');$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
     if(snapshot&&e.target.id==='filter-element'){elementFilter=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
     if(snapshot&&e.target.id==='live-status-filter'){statusFilter=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
@@ -318,3 +331,4 @@
   });
   load();
 })();
+

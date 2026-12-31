@@ -25,7 +25,8 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  b.go('orbat');
  assert.match(b.get('live-content').innerHTML,/Alor \(Alpha\)/);
  assert.match(b.get('live-content').innerHTML,/live-vacant">Vacant/);
- const orbat=b.get('live-content').innerHTML;assert.match(orbat,/Company HQ[\s\S]*Alor \(Alpha\)[\s\S]*Zulu[\s\S]*Warden/);assert.match(orbat,/Squad Lead[\s\S]*2IC[\s\S]*Trooper 1[\s\S]*Trooper 2/);
+ const orbat=b.get('live-content').innerHTML;assert.match(orbat,/orbat-expand/);assert.match(orbat,/orbat-collapse/);assert.match(orbat,/org-company" ><summary>/);
+ b.events.change({target:{id:'orbat-group',value:'arca'}});assert.match(b.get('orbat-tree').innerHTML,/org-company" open/);assert.doesNotMatch(b.get('orbat-tree').innerHTML,/Brigade headquarters/);assert.match(orbat,/Company HQ[\s\S]*Alor \(Alpha\)[\s\S]*Zulu[\s\S]*Warden/);assert.match(orbat,/Squad Lead[\s\S]*2IC[\s\S]*Trooper 1[\s\S]*Trooper 2/);
  assert.match(b.get('live-content').innerHTML,/&lt;test&gt;/);
  b.go('personnel');
  assert.match(b.get('live-content').innerHTML,/0001/);
@@ -75,6 +76,7 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
   {id:'w',element_id:'greyWarden',title:'Section Lead'},
   {id:'cc',element_id:'greyHQ',title:'Company CO'},
   {id:'bc',element_id:'brigadeHQ',title:'Brigade Commander'},
+  ...['Brigade Advisor','Brigade S-Shop Commander','Brigade NCOIC','Brigade XO'].map((title,i)=>({id:'brigade'+i,element_id:'brigadeHQ',title,seat_number:1})),
   {id:'detlead',element_id:'det',title:'Lead'}],
   personnel:[...snapshot.personnel,...[
   ['pc','Major'],['sq','Sergeant'],['sq2','Corporal'],['w','Sergeant'],
@@ -82,7 +84,7 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
   ].map(([id,rank],i)=>({id,name:'Test '+id,rank,status:'Active',personnel_number:'10'+i,operation_count:12,billet_slot_id:id})),
   {id:'reserve',name:'Reserve Test',rank:'Trooper',status:'Reserve'},
   {id:'unbilleted',name:'New Test',rank:'Recruit',status:'Active'}]};
- b=await boot({data:labels});b.go('personnel');
+ b=await boot({data:labels});b.go('orbat');assert.match(b.get('live-content').innerHTML,/Brigade Commander[\s\S]*Brigade XO[\s\S]*Brigade NCOIC[\s\S]*Brigade S-Shop Commander[\s\S]*Brigade Advisor/);b.go('personnel');
  const directory=b.get('live-content').innerHTML;
  assert.doesNotMatch(directory,/<th>Billet<\/th>/);
  for(const expected of ['Alpha Platoon CO','Sierra Platoon CO','Sierra Squad 1 Lead','Sierra Squad 1 2IC','Grey Warden Section Lead','Grey Company CO','Brigade Commander','Sierra Recon Lead','Reserves','Unbilleted']){
@@ -107,3 +109,4 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  assert.match(b.get('live-content').innerHTML,/session has ended/);
  console.log('PASS: live directory isolated from demo, RPC-only reads, tree, vacancy, escaped names, search, archive filter, denied access and sign-out race.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
