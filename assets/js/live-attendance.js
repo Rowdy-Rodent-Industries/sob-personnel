@@ -1,7 +1,7 @@
 'use strict';
 
 // Attendance pages, member reports, automatic RSVP status and command register.
-window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
+window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})=>{
  const $=id=>document.getElementById(id);
  const snap=()=>getSnapshot();
  let page=null,epoch=0,operation=null,selectedDate='',detail=null,index=null,busy=false,search='',strikeFilter='Strikes only',strikeRows=[],reportPerson='',reportGroup='',personSearch='';
@@ -114,7 +114,7 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
      if(result.id)operation=result.id;
      if(page==='strikes'){strikeRows=result.register;renderStrikes();}
      else{index=await rpc('operations');if(request!==epoch)return;detail=await rpc('detail',{operation_id:operation});if(request!==epoch)return;selectedDate=detail.date;render();}
-     message('Saved successfully.');
+     message('Saved successfully.');onChange();
    }catch(e){if(request===epoch)message(e.message||'Request failed.');}
    finally{if(request===epoch){busy=false;for(const b of content.querySelectorAll('button'))b.disabled=false;}}
  }
