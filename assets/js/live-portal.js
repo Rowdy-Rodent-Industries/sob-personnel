@@ -8,7 +8,7 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, roleViews, records, attendance, command, calendar, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
+  let client, editor, roleViews, records, attendance, command, calendar, memberMap, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const selfId=()=>snapshot?.access?.self;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
@@ -57,7 +57,7 @@
     return '<section class="panel live-hero"><h1>Republic Command</h1><p>Verified member · Live directory</p></section>'+
       rosterSummary()+
       panel('Portal access','<p class="muted">ORBAT and Personnel now use the live database. View the organization and community personnel directory.</p><div class="actions">'+
-      '<button type="button" class="btn primary" data-go="my-dossier">My Dossier</button><button type="button" class="btn" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button><button type="button" class="btn" data-go="attendance">Submit attendance</button></div>')+
+      '<button type="button" class="btn primary" data-go="my-dossier">My Dossier</button><button type="button" class="btn" data-go="map">Member Map</button><button type="button" class="btn" data-go="orbat">View ORBAT</button><button type="button" class="btn" data-go="personnel">View personnel</button><button type="button" class="btn" data-go="attendance">Submit attendance</button></div>')+
       panel('Database connection','<p>Supabase snapshot received successfully.</p><p class="small muted">Last refreshed: '+esc(new Date(snapshot.read_at).toLocaleString())+'</p>');
   }
   // Sort by canonical organization names, never by editable callsigns.
@@ -165,11 +165,13 @@
     if(!snapshot) return;
     navigation.hidden=false;
     if((page==='strikes'&&!(isAdmin()||snapshot.access.brigade))||(page==='dashboard'&&!isLeader())||(modules.includes(page)&&!allowedModule(page)))page='home';
-    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',shops:'S-Shops',dashboard:'Leadership dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment',attendance:'Attendance',strikes:'Brigade strike register'})[page];
-    for(const key of ['home','orbat','personnel','leaderboard','shops','dashboard','attendance',...modules])$('nav-'+key).classList.toggle('active',key===page);
+    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',map:'Member Map',shops:'S-Shops',dashboard:'Leadership dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment',attendance:'Attendance',strikes:'Brigade strike register'})[page];
+    for(const key of ['home','orbat','personnel','leaderboard','map','shops','dashboard','attendance',...modules])$('nav-'+key).classList.toggle('active',key===page);
     $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
     for(const key of modules)$('nav-'+key).hidden=!allowedModule(key);
     $('nav-attendance').hidden=!isLeader();
+    if(page==='map'){records?.close();attendance?.close();memberMap?.open();return;}
+    memberMap?.close();
     if(page==='attendance'||page==='strikes'){records?.close();attendance?.open(page,selectedOperation);selectedOperation=null;return;}
     attendance?.close();
     if(modules.includes(page)){records?.open(page);return;}
@@ -221,7 +223,7 @@
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
     if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
-    if(snapshot&&(['home','orbat','personnel','leaderboard','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(modules.includes(selected)&&allowedModule(selected)))){page=selected;render();}
+    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(modules.includes(selected)&&allowedModule(selected)))){page=selected;render();}
   });
   document.addEventListener('input',e=>{
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
@@ -245,6 +247,7 @@
       client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT')unavailable('Your session has ended. Sign in again.');});
     }
   } catch {client=null;}
+  if(window.SOBMemberMap)memberMap=window.SOBMemberMap({client,getSnapshot:()=>snapshot,esc,content});
   if(window.SOBPersonnelEditor) editor=window.SOBPersonnelEditor({getSnapshot:()=>snapshot,esc,elementName,
     rpc:async(action,data)=>{const result=await client.rpc('sob_manage_personnel',{p_action:action,p_data:data});
       if(result.error){const code=result.error.code;throw Error(code==='42883'||code==='PGRST202'?'Personnel management migration 004 is not installed.':code==='23505'?'Name, number, account or billet is already in use.':code==='42501'?'Administrator access required.':result.error.message||'Database request failed.');}return result.data;},
