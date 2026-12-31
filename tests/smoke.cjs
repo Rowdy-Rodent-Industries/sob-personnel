@@ -44,9 +44,14 @@ const ctx = {
 vm.createContext(ctx);
 // Load the same scripts in the same order as the actual website.
 const html = fs.readFileSync(path.join(root, 'demo.html'), 'utf8');
-for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
-  vm.runInContext(fs.readFileSync(path.join(root, src), 'utf8'), ctx, { filename: src });
+function loadDemoScripts(context) {
+  for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
+    // The browser ignores URL query strings/fragments when resolving static files.
+    const filename = src.split(/[?#]/, 1)[0];
+    vm.runInContext(fs.readFileSync(path.join(root, filename), 'utf8'), context, {filename});
+  }
 }
+loadDemoScripts(ctx);
 const run = s => vm.runInContext(s, ctx);
 const submit = values => form.onsubmit({preventDefault() {}, target: {values}});
 
@@ -661,9 +666,7 @@ assert.doesNotMatch(app.innerHTML,/Monthly sign-up compliance &amp; strikes/);
 run("role='Administrator';save()");
 // New script context restores the saved catalog before personnel migration.
 const reload = vm.createContext({...ctx});
-for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"[^>]*>/g)) {
-  vm.runInContext(fs.readFileSync(path.join(root, src), 'utf8'), reload, {filename: src});
-}
+loadDemoScripts(reload);
 assert.equal(vm.runInContext("db.people[1].rank",reload),'Demo Senior Specialist');
 assert.ok(vm.runInContext("companies.includes('Demo Company') && units.includes('Arca Company / Alpha Test Platoon')",reload));
 assert.equal(vm.runInContext("elementCallsign('Arca Company / Alpha Test Platoon / Squad 4')",reload),'Corsair');
