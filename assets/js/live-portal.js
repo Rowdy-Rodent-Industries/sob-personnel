@@ -12,6 +12,7 @@
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const selfId=()=>snapshot?.access?.self;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
+  const isAttendanceLeader=()=>isLeader()||snapshot?.access?.attendance_leadership===true;
   const modules=['training','assessment','awards','recruitment'];
   const allowedModule=p=>p==='training'?isAdmin()||snapshot?.access?.trainer===true:p==='recruitment'?isAdmin()||snapshot?.access?.recruiter===true||snapshot?.access?.brigade===true:isLeader();
   const canManage=p=>isAdmin()||p?.can_manage===true;
@@ -180,7 +181,7 @@
     return pageHead('S-Shops','Teams and assigned members.')+'<div class="live-org-grid">'+(snapshot.shops||[]).map(shop=>{
       const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id);
       const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
-      const group=(id,name)=>'<div class="row between"><h3>'+esc(name)+'</h3>'+(id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat">'+esc(p.name)+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
+      const group=(id,name)=>'<div class="row between"><h3>'+esc(name)+'</h3>'+(id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat">'+esc(p.name)+(command?.membershipButton(p,'Edit membership')||'')+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
       return panel(shop.id+' · '+shop.name,teams.map(t=>group(t.id,t.name)).join('')+group(null,teams.length?'Unassigned team':'Members')+(command?.shopControls(shop)||''));
     }).join('')+'</div>';
   }
@@ -201,7 +202,7 @@
     for(const key of ['home','orbat','personnel','leaderboard','map','shops','dashboard','attendance',...modules])$('nav-'+key).classList.toggle('active',key===page);
     $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
     for(const key of modules)$('nav-'+key).hidden=!allowedModule(key);
-    $('nav-attendance').hidden=!isLeader();
+    $('nav-attendance').hidden=!isAttendanceLeader();
     for(const section of (navigation.querySelectorAll?.('.sidebar-section')||[]))section.hidden=!Array.from(section.querySelectorAll('.navitem')).some(item=>!item.hidden);
     if(page==='map'){records?.close();attendance?.close();memberMap?.open();return;}
     memberMap?.close();

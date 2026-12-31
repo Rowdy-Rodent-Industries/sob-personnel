@@ -16,6 +16,14 @@ const ready=()=>new Promise(r=>setImmediate(r));
 const click=(action,extra={})=>events.click({target:{closest:()=>({dataset:{commandAction:action,...extra}})}});
 (async()=>{
  assert.equal(cmd.shopControls(data.shops[0]),'');assert.equal(cmd.membershipButton(data.personnel[0]),'');assert.equal(cmd.dashboardShell(),'');
+ data.access.s_shop_lead=true;
+ assert.match(cmd.shopControls(data.shops[0]),/Add team/);
+ assert.match(cmd.teamControls(data.shops[1],data.teams[0]),/Edit team/);
+ assert.match(cmd.membershipButton(data.personnel[1]),/S-Shops/);
+ assert.equal(cmd.dashboardShell(),'');
+ click('staff',{person:'p2'});assert.match(get('command-memberships').innerHTML,/Save assignments/);
+ click('rename-team',{shop:'S-3',team:'t1'});assert.match(get('command-dialog-body').innerHTML,/Instructors/);
+ data.access.s_shop_lead=false;
  data.access.leadership=true;
  assert.match(cmd.shopControls(data.shops[0]),/Add team/);assert.match(cmd.membershipButton(data.personnel[0]),/S-Shops/);assert.equal(cmd.membershipButton(data.personnel[1]),'');
  click('staff',{person:'p1'});assert.match(get('command-memberships').innerHTML,/data-shop-check="S-3" checked/);assert.match(get('command-memberships').innerHTML,/Instructors/);assert.match(get('command-dialog-body').innerHTML,/&lt;Member&gt;/);

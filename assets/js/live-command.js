@@ -6,7 +6,9 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   const admin=()=>snap()?.access?.administrator===true;
   const brigade=()=>admin()||snap()?.access?.brigade===true;
   const leader=()=>brigade()||snap()?.access?.leadership===true;
-  const permitted=p=>leader()&&!['Discharged','Retired'].includes(p.status)&&(admin()||p.can_manage===true);
+  const shopLead=()=>snap()?.access?.s_shop_lead===true;
+  const shopManager=()=>leader()||shopLead();
+  const permitted=p=>shopManager()&&!['Discharged','Retired'].includes(p.status)&&(admin()||shopLead()||p.can_manage===true);
   const opts=(list,value='')=>list.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===value?' selected':'')+'>'+esc(x.name)+'</option>').join('');
   const select=(id,list,value='')=>'<select id="'+id+'">'+opts(list,value)+'</select>';
   const label=(text,html)=>'<label>'+esc(text)+html+'</label>';
@@ -25,11 +27,11 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   function show(title,html){close();$('command-dialog-title').textContent=title;body().innerHTML=html;dialog().showModal();}
   const notice=t=>{if($('command-message'))$('command-message').textContent=t;};
   const message='<p id="command-message" class="live-error" role="status"></p>';
-  function teamControls(shop,team){return leader()?btn('Edit team','rename-team','data-shop="'+esc(shop.id)+'" data-team="'+esc(team.id)+'"'):'';}
-  function shopControls(shop){return leader()?'<div class="actions">'+btn('Add team','create-team','data-shop="'+esc(shop.id)+'"')+btn('Assign staff','staff','data-shop="'+esc(shop.id)+'"')+'</div>':'';}
-  function membershipButton(p){return permitted(p)?btn('S-Shops','staff','data-person="'+esc(p.id)+'"'):'';}
+  function teamControls(shop,team){return shopManager()?btn('Edit team','rename-team','data-shop="'+esc(shop.id)+'" data-team="'+esc(team.id)+'"'):'';}
+  function shopControls(shop){return shopManager()?'<div class="actions">'+btn('Add team','create-team','data-shop="'+esc(shop.id)+'"')+btn('Assign staff','staff','data-shop="'+esc(shop.id)+'"')+'</div>':'';}
+  function membershipButton(p,label='S-Shops'){return permitted(p)?btn(label,'staff','data-person="'+esc(p.id)+'"'):'';}
   function teamEditor(shopId,teamId=''){
-    if(!leader())return;
+    if(!shopManager())return;
     const shop=snap().shops.find(x=>x.id===shopId),team=snap().teams.find(x=>x.id===teamId&&x.shop_id===shopId);
     if(!shop||(teamId&&!team))return;
     show((team?'Edit team':'Add team')+' · '+shop.name,'<form id="command-team-form">'+label('Team name','<input id="command-team-name" required maxlength="80" value="'+esc(team?.name||'')+'">')+'<button class="btn primary" type="submit">Save team</button></form>'+message);
@@ -51,7 +53,7 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
       }).join('')+'<button class="btn primary" type="submit">Save assignments</button>';
   }
   function staffEditor(personId='',shopId=''){
-    if(!leader())return;
+    if(!shopManager())return;
     show('S-Shop assignments','<form id="command-staff-form">'+label('Search personnel','<input type="search" id="command-person-search" placeholder="Name or personnel number">')+label('Personnel',select('command-person',staffOptions(),personId))+'<div id="command-memberships"></div></form>'+message);
     mode='save_memberships';currentPerson=personId;currentShop=shopId;$('command-memberships').innerHTML=membershipFields();
   }

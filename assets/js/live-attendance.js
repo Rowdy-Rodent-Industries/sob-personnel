@@ -15,6 +15,7 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
  const dateLabel=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{weekday:'long',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
  const getElement=id=>snap()?.elements.find(e=>e.id===id);
  const groupOf=id=>{const visited=new Set();for(let e=getElement(id);e&&!visited.has(e.id);e=getElement(e.parent_id)){if(getElement(e.parent_id)?.kind==='brigade')return e.id;visited.add(e.id);}return '';};
+ const attendanceScope=()=>snap()?.access?.attendance_scope_elements??snap()?.access?.scope_elements??[];
  const slot=p=>snap().billet_slots.find(s=>s.id===p.billet_slot_id);
  const labelElement=id=>id?elementName(id):'—';
  function close(){epoch++;page=null;detail=null;index=null;busy=false;}
@@ -49,7 +50,7 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
  function operationControls(){
    const op=index.operations.find(o=>o.id===operation),company=companyForDate(selectedDate);
    const selectedCompany=(op?.company?companies().find(c=>c.name===op.company):company)?.id||'';
-   const canCreate=!!company&&(index.command||snap().access.scope_elements?.includes(company.id));
+   const canCreate=!!company&&(index.command||attendanceScope().includes(company.id));
    const status=op?'<span class="attendance-status ready">Roster created</span>': '<span class="attendance-status">No roster created</span>';
    return step(1,'Select date and create roster','<form id="att-create" class="attendance-date-form">'+
      label('Company',select('att-company',[...(!selectedCompany?[{id:'',name:'Select company'}]:[]),...companies()],selectedCompany))+
@@ -62,7 +63,7 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
  }
  function elementOptions(limit=false,initial=''){
    const access=snap().access;
-   const list=detail.day_elements.filter(id=>!limit||detail.command||access.administrator||access.brigade||access.scope_elements?.includes(id));
+   const list=detail.day_elements.filter(id=>!limit||detail.command||access.administrator||access.brigade||attendanceScope().includes(id));
    return [{id:'',name:'Select actual element'},...list.map(id=>({id,name:labelElement(id)}))];
  }
  function personOptions(){
@@ -190,7 +191,7 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
  });
  document.addEventListener('submit',e=>{
    if(!page||busy)return;
-   if(e.target.id==='att-create'){e.preventDefault();const date=$('att-date').value,company=companyForDate(date);if(operation||!company||!(index.command||snap().access.scope_elements?.includes(company.id)))return;write('create',{date});}
+   if(e.target.id==='att-create'){e.preventDefault();const date=$('att-date').value,company=companyForDate(date);if(operation||!company||!(index.command||attendanceScope().includes(company.id)))return;write('create',{date});}
    if(e.target.id==='att-attach'){e.preventDefault();const id=$('att-event').value.trim().match(/\d{17,20}$/)?.[0];if(!id){message('Enter an event ID or message link ending in the event ID.');return;}write('attach',{event_id:id});}
    if(e.target.id==='att-extra'){
      e.preventDefault();if(!canAddExtras())return;

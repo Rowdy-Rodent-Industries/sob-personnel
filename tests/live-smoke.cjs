@@ -47,6 +47,9 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  assert.match(b.get('live-content').innerHTML,/Dossier/);
  b.go('leaderboard');assert.match(b.get('live-content').innerHTML,/No operation statistics recorded/);
  b.go('shops');assert.match(b.get('live-content').innerHTML,/S-Shops/);
+ const billetLead={...member,access:{...member.access,attendance_leadership:true,attendance_scope_elements:['alpha']}};
+ b=await boot({data:billetLead});assert.equal(b.get('nav-attendance').hidden,false);assert.equal(b.get('nav-dashboard').hidden,true);assert.equal(b.get('nav-roles').hidden,true);assert.equal(b.get('nav-training').hidden,true);
+ b.go('personnel');assert.doesNotMatch(b.get('live-content').innerHTML,/data-action="edit-person"/);
  const lead={...member,access:{administrator:false,leadership:true,scope_elements:['alpha'],scope_roots:['alpha']},personnel:[{...member.personnel[0],can_manage:true},{id:'outside',name:'Out of scope',status:'Active',personnel_number:'4444',rank:'Trooper',can_manage:false}]};
  b=await boot({data:lead});
  assert.equal(b.get('nav-dashboard').hidden,false);
