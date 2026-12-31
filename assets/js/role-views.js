@@ -71,7 +71,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
       '<label>Permission preset'+select('grant-role',[{id:'leadership',name:'Element leadership — manage assigned personnel and attendance'},{id:'trainer',name:'Trainer — training records'},{id:'recruiter',name:'Recruiter — applications'},{id:'administrator',name:'Administrator — full system access'}],'leadership')+'</label>'+
       '<label id="grant-group-label">Organization group'+select('grant-group',[blank('Select group'),...roots.map(e=>({id:e.id,name:e.name}))])+'</label>'+
       '<label id="grant-scope-label">Manage this element and its sub-elements'+select('grant-scope',[blank('Select scope')])+'</label></div>'+
-      '<button class="btn primary" type="submit">Save permission</button></form><p id="role-message" role="status" class="live-error"></p>'+
+      '<button class="btn primary" type="submit">Grant role</button></form><p id="role-message" role="status" class="live-error"></p>'+
       panel('Active role grants',list(roleData.grants,g=>'<div class="live-seat"><div><strong>'+esc(g.name||'Unlinked administrator')+'</strong><p class="small muted">'+esc(g.role_id)+(g.scope_element_id?' · '+esc(elementName(g.scope_element_id)==='—'?'Brigade':elementName(g.scope_element_id)):' · Brigade-wide')+'</p></div><button class="btn" data-role-action="revoke" data-grant="'+esc(g.id)+'">Revoke</button></div>'));
   }
   async function write(action,data){
