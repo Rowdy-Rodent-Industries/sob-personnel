@@ -16,6 +16,10 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  return {get,events,calls,window,signOutEvent:()=>onAuth('SIGNED_OUT'),go:page=>events.click({target:{closest:()=>({dataset:{page}})}})};
 }
 (async()=>{
+ for(const filename of ['index.html','apply.html','portal.html','demo.html']){
+  const html=fs.readFileSync(path.join(root,filename),'utf8');assert.match(html,/rel="icon" href="favicon.ico"/);
+  if(filename!=='demo.html')assert.match(html,/src="assets\/images\/logo.webp"/);
+ }
  assert.doesNotMatch(portal,/assets\/js\/(?:app|data|events)\.js/);
  let b=await boot();
  assert.deepEqual(b.calls,['sob_role_portal']);
@@ -23,11 +27,15 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  assert.match(b.get('live-content').innerHTML,/Supabase snapshot received successfully/);
  assert.match(b.get('live-content').innerHTML,/homehero/);assert.match(b.get('live-content').innerHTML,/homecard" data-go="orbat"/);assert.match(b.get('live-content').innerHTML,/homecard" data-go="awards"/);assert.match(b.get('live-content').innerHTML,/art-exams/);
  b.go('orbat');
- assert.match(b.get('live-content').innerHTML,/Alor \(Alpha\)/);
- assert.match(b.get('live-content').innerHTML,/live-vacant">Vacant/);
- const orbat=b.get('live-content').innerHTML;assert.match(orbat,/orbat-expand/);assert.match(orbat,/orbat-collapse/);assert.match(orbat,/org-company" ><summary>/);
- b.events.change({target:{id:'orbat-group',value:'arca'}});assert.match(b.get('orbat-tree').innerHTML,/org-company" open/);assert.doesNotMatch(b.get('orbat-tree').innerHTML,/Brigade headquarters/);assert.match(orbat,/Company HQ[\s\S]*Alor \(Alpha\)[\s\S]*Zulu[\s\S]*Warden/);assert.match(orbat,/Squad Lead[\s\S]*2IC[\s\S]*Trooper 1[\s\S]*Trooper 2/);
- assert.match(b.get('live-content').innerHTML,/&lt;test&gt;/);
+ const overview=b.get('live-content').innerHTML;
+ assert.match(overview,/Alor \(Alpha\)/);assert.match(overview,/orbat-company-card/);assert.match(overview,/View company roster/);assert.doesNotMatch(overview,/Squad Lead/);
+ b.events.click({target:{closest:()=>({dataset:{action:'orbat-switch',id:'arca'}})}});
+ const orbat=b.get('orbat-tree').innerHTML;
+ assert.match(orbat,/orbat-platoon-grid/);assert.doesNotMatch(orbat,/<details/);assert.match(orbat,/live-vacant">Vacant/);
+ assert.match(orbat,/Company HQ[\s\S]*Alor \(Alpha\)[\s\S]*Zulu[\s\S]*Warden/);assert.match(orbat,/Squad Lead[\s\S]*2IC[\s\S]*Trooper 1[\s\S]*Trooper 2/);
+ assert.match(orbat,/&lt;test&gt;/);assert.match(orbat,/data-action="dossier"/);
+ b.events.click({target:{closest:()=>({dataset:{action:'orbat-switch',id:'unassigned'}})}});assert.match(b.get('orbat-tree').innerHTML,/Unbilleted[\s\S]*Reserves/);
+ b.events.click({target:{closest:()=>({dataset:{action:'orbat-switch',id:''}})}});assert.match(b.get('orbat-tree').innerHTML,/orbat-company-card/);
  b.go('personnel');
  assert.match(b.get('live-content').innerHTML,/0001/);
  assert.doesNotMatch(b.get('live-content').innerHTML,/0002/);

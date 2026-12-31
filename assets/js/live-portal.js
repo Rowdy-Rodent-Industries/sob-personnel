@@ -125,37 +125,69 @@
   const rankOrder=['Brigade Commander','Major','Captain','First Lieutenant','Second Lieutenant','Director','First Sergeant','Sergeant Major','Sergeant','Corporal','Lance Corporal','WOC','WO4','WO3','WO2','WO1','Specialist','Veteran Trooper','Senior Trooper','Trooper','Recruit'];
   function rankPriority(p){const i=rankOrder.findIndex(r=>r.toLowerCase()===String(p?.rank||'').toLowerCase());return i<0?999:i;}
   function rankCompare(a,b){return rankPriority(a)-rankPriority(b)||String(a.name).localeCompare(String(b.name));}
-  function orgNode(e,seen=new Set(),open=false) {
-    if(seen.has(e.id)) return '';
+  const orgTitle=e=>e.callsign?e.callsign+' ('+e.name+')':e.name;
+  const orgChildren=e=>snapshot.elements.filter(x=>x.parent_id===e.id).sort((a,b)=>elementPriority(a)-elementPriority(b)||naturalOrder(a.name,b.name));
+  const orgSeats=e=>snapshot.billet_slots.filter(s=>s.element_id===e.id).sort((a,b)=>billetPriority(a)-billetPriority(b)||naturalOrder(a.title,b.title)||a.seat_number-b.seat_number);
+  function orgStrength(e){
+    const seats=snapshot.billet_slots.filter(s=>belongsTo(s.element_id,e.id)), occupied=occupiedSlots();
+    return {filled:seats.filter(s=>occupied.has(s.id)).length,total:seats.length};
+  }
+  function strengthLabel(e){
+    const {filled,total}=orgStrength(e);
+    return '<span class="orbat-strength">'+esc(filled)+' / '+esc(total)+' filled</span>';
+  }
+  function orgSeatRows(e){
+    const seats=orgSeats(e), people=currentPeople();
+    return seats.map(s=>{
+      const p=people.find(p=>p.billet_slot_id===s.id);
+      const title=s.title+(seats.filter(x=>x.title===s.title).length>1?' '+s.seat_number:'');
+      return '<div class="orbat-seat'+(p?'':' vacant-seat')+'"><span class="orbat-role">'+esc(title)+'</span>'+
+        (p?'<button class="orbat-person" type="button" data-action="dossier" data-id="'+esc(p.id)+'" title="'+esc('Open dossier: '+p.name)+'">'+esc(p.name)+'</button>':'<small class="live-vacant">Vacant</small>')+'</div>';
+    }).join('');
+  }
+  function orgUnit(e,seen=new Set()){
+    if(seen.has(e.id))return '';
     const next=new Set(seen);next.add(e.id);
-    const children=snapshot.elements.filter(x=>x.parent_id===e.id).sort((a,b)=>elementPriority(a)-elementPriority(b)||naturalOrder(a.name,b.name));
-    const seats=snapshot.billet_slots.filter(s=>s.element_id===e.id).sort((a,b)=>billetPriority(a)-billetPriority(b)||naturalOrder(a.title,b.title)||a.seat_number-b.seat_number);
-    const branchSeats=snapshot.billet_slots.filter(s=>belongsTo(s.element_id,e.id));
-    const occupiedSet=occupiedSlots();
-    const occupied=branchSeats.filter(s=>occupiedSet.has(s.id)).length;
-    const title=e.callsign?e.callsign+' ('+e.name+')':e.name;
-    return '<details class="live-org-node org-'+esc(e.kind)+'" '+(open?'open':'')+'><summary><strong>'+esc(title)+'</strong>'+
-      '<small class="muted">'+(branchSeats.length?occupied+' / '+branchSeats.length+' filled':children.length+' elements')+'</small></summary>'+
-      '<div class="live-org-children">'+seats.map(s=>{
-        const p=currentPeople().find(p=>p.billet_slot_id===s.id);
-        return '<div class="live-seat'+(p?'':' vacant-seat')+'"><span>'+esc(s.title)+(seats.filter(x=>x.title===s.title).length>1?' '+s.seat_number:'')+'</span>'+
-          (p?'<strong>'+esc(p.name)+'</strong>':'<small class="live-vacant">Vacant</small>')+'</div>';
-      }).join('')+children.map(c=>orgNode(c,next,c.kind==='headquarters')).join('')+'</div></details>';
+    const children=orgChildren(e),seats=orgSeatRows(e);
+    return '<section class="orbat-unit unit-'+esc(e.kind)+'"><header><h3>'+esc(orgTitle(e))+'</h3>'+strengthLabel(e)+'</header>'+
+      (seats?'<div class="orbat-seat-list">'+seats+'</div>':'')+
+      (children.length?'<div class="orbat-subunits">'+children.map(c=>orgUnit(c,next)).join('')+'</div>':'')+'</section>';
+  }
+  function orgCompanyCard(e){
+    const {filled,total}=orgStrength(e);
+    const sub=orgChildren(e).filter(c=>c.kind!=='headquarters');
+    return '<button type="button" class="orbat-company-card" data-action="orbat-switch" data-id="'+esc(e.id)+'"><div class="orbat-company-header"><h3>'+esc(orgTitle(e))+'</h3>'+strengthLabel(e)+'</div>'+
+      '<progress value="'+filled+'" max="'+Math.max(total,1)+'" aria-label="'+esc(filled+' of '+total+' billets filled')+'"></progress><div class="orbat-company-units">'+sub.map(c=>'<span>'+esc(orgTitle(c))+' <small>'+esc(orgStrength(c).filled+'/'+orgStrength(c).total)+'</small></span>').join('')+'</div><span class="orbat-link">View company roster →</span></button>';
   }
   function orbatContents(){
-    const root=snapshot.elements.find(e=>e.kind==='brigade');
-    const rootChildren=root?snapshot.elements.filter(e=>e.parent_id===root.id):[];
-    const hq=rootChildren.filter(e=>e.kind!=='company').sort((a,b)=>elementPriority(a)-elementPriority(b)||naturalOrder(a.name,b.name)), companies=rootChildren.filter(e=>e.kind==='company').sort((a,b)=>naturalOrder(a.name,b.name));
-    return (orbatGroup===''||orbatGroup==='hq'?panel('Brigade headquarters',hq.map(e=>orgNode(e,new Set(),e.kind==='headquarters')).join('')):'')+
-      '<div class="orbat-companies">'+companies.filter(e=>!orbatGroup||orbatGroup===e.id).map(e=>orgNode(e,new Set(),orbatGroup===e.id)).join('')+'</div>'+
-      (!orbatGroup||orbatGroup==='unassigned'?panel('Unbilleted and reserves','<div class="live-org-grid">'+['Unbilleted','Reserves'].map(label=>'<details class="live-org-node"><summary><strong>'+label+'</strong><small class="muted">'+currentPeople().filter(p=>assignment(p)===label).length+' personnel</small></summary><div class="live-org-children">'+
-        (currentPeople().filter(p=>assignment(p)===label).map(p=>'<div class="live-seat">'+esc(p.name)+'<small>'+esc(p.rank)+'</small></div>').join('')||'<p class="muted small">No personnel</p>')+'</div></details>').join('')+'</div>'):'');
+    const root=snapshot.elements.find(e=>e.kind==='brigade'), children=root?orgChildren(root):[];
+    const companies=children.filter(e=>e.kind==='company').sort((a,b)=>naturalOrder(a.name,b.name));
+    const hq=children.filter(e=>e.kind!=='company');
+    if(orbatGroup==='unassigned'){
+      return '<div class="orbat-two-col">'+['Unbilleted','Reserves'].map(label=>{const people=currentPeople().filter(p=>assignment(p)===label).sort(rankCompare);return '<section class="orbat-unit"><header><h3>'+label+'</h3><span class="orbat-strength">'+people.length+' personnel</span></header><div class="orbat-seat-list">'+(people.map(p=>'<div class="orbat-seat"><span class="orbat-role">'+esc(p.rank)+'</span><button type="button" class="orbat-person" data-action="dossier" data-id="'+esc(p.id)+'">'+esc(p.name)+'</button></div>').join('')||'<p class="muted small">No personnel.</p>')+'</div></section>';}).join('')+'</div>';
+    }
+    const company=companies.find(e=>e.id===orbatGroup);
+    if(company){
+      const direct=orgChildren(company),staff=direct.filter(e=>e.kind==='headquarters'),platoons=direct.filter(e=>e.kind==='platoon'),other=direct.filter(e=>!['headquarters','platoon'].includes(e.kind));
+      return '<div class="orbat-section-title"><h2>'+esc(orgTitle(company))+'</h2>'+strengthLabel(company)+'</div>'+
+        (orgSeats(company).length?'<section class="orbat-unit"><header><h3>Company staff</h3></header><div class="orbat-seat-list">'+orgSeatRows(company)+'</div></section>':'')+
+        '<div class="orbat-staff-grid">'+staff.map(e=>orgUnit(e)).join('')+'</div>'+
+        '<div class="orbat-platoon-grid">'+platoons.map(e=>orgUnit(e)).join('')+'</div>'+
+        (other.length?'<div class="orbat-section-title"><h2>Detachments</h2></div><div class="orbat-two-col">'+other.map(e=>orgUnit(e)).join('')+'</div>':'');
+    }
+    return '<div class="orbat-section-title"><h2>Brigade headquarters</h2></div><div class="orbat-staff-grid">'+(root&&orgSeats(root).length?'<section class="orbat-unit"><header><h3>'+esc(root.name)+'</h3></header><div class="orbat-seat-list">'+orgSeatRows(root)+'</div></section>':'')+hq.map(e=>orgUnit(e)).join('')+'</div>'+
+      '<div class="orbat-section-title"><h2>Companies</h2></div><div class="orbat-company-grid">'+companies.map(orgCompanyCard).join('')+'</div>'+
+      '<button type="button" class="orbat-unassigned-link" data-action="orbat-switch" data-id="unassigned"><span>Unbilleted &amp; reserves</span><span>'+currentPeople().filter(p=>['Unbilleted','Reserves'].includes(assignment(p))).length+' personnel →</span></button>';
+  }
+  function orbatTabs(){
+    const companies=snapshot.elements.filter(e=>e.kind==='company').sort((a,b)=>naturalOrder(a.name,b.name));
+    return [{id:'',name:'Brigade'},...companies,{id:'unassigned',name:'Unbilleted / reserves'}].map(e=>'<button type="button" class="orbat-tab'+(orbatGroup===e.id?' selected':'')+'" aria-pressed="'+(orbatGroup===e.id)+'" data-action="orbat-switch" data-id="'+esc(e.id)+'">'+esc(e.name)+'</button>').join('');
   }
   function orbat() {
-    const companies=snapshot.elements.filter(e=>e.kind==='company').sort((a,b)=>naturalOrder(a.name,b.name));
-    if(!['','hq','unassigned',...companies.map(e=>e.id)].includes(orbatGroup))orbatGroup='';
+    const companies=snapshot.elements.filter(e=>e.kind==='company');
+    if(!['','unassigned',...companies.map(e=>e.id)].includes(orbatGroup))orbatGroup='';
     return pageHead('ORBAT','Live organization and authorized billet slots.')+rosterSummary()+
-      '<div class="toolbar orbat-toolbar"><label>Show <select id="orbat-group">'+filterOptions([{id:'',name:'All companies and HQ'},{id:'hq',name:'Brigade / Warden HQ'},...companies,{id:'unassigned',name:'Unbilleted / reserves'}],orbatGroup)+'</select></label><button class="btn" data-action="orbat-expand">Expand all</button><button class="btn" data-action="orbat-collapse">Collapse all</button></div><div id="orbat-tree">'+orbatContents()+'</div>';
+      '<div class="orbat-tabs" id="orbat-tabs" aria-label="Organization view">'+orbatTabs()+'</div><div id="orbat-tree">'+orbatContents()+'</div>';
   }
   function belongsTo(id,ancestor) {
     const seen=new Set();
@@ -276,7 +308,7 @@
     if(target.dataset.action==='refresh'){load();return;}
     if(snapshot&&target.dataset.action==='add-person'&&isAdmin()){editor?.open();return;}
     if(snapshot&&target.dataset.action==='reserve-requests'){roleViews?.reserves();return;}
-    if(snapshot&&page==='orbat'&&['orbat-expand','orbat-collapse'].includes(target.dataset.action)){for(const node of ($('orbat-tree').querySelectorAll?.('details')||[]))node.open=target.dataset.action==='orbat-expand';return;}
+    if(snapshot&&page==='orbat'&&target.dataset.action==='orbat-switch'){const id=target.dataset.id;if(['','unassigned',...snapshot.elements.filter(e=>e.kind==='company').map(e=>e.id)].includes(id)){orbatGroup=id;$('orbat-tabs').innerHTML=orbatTabs();$('orbat-tree').innerHTML=orbatContents();$('orbat-tabs').querySelector?.('.selected')?.focus();}return;}
     if(snapshot&&target.dataset.action==='roles'&&isAdmin()){roleViews?.roles();return;}
     if(snapshot&&(target.dataset.go==='my-dossier'||target.dataset.page==='my-dossier')){if(selfId())roleViews?.dossier(selfId());return;}
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
@@ -288,7 +320,6 @@
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
   });
   document.addEventListener('change',e=>{
-    if(snapshot&&e.target.id==='orbat-group'){orbatGroup=e.target.value;$('orbat-tree').innerHTML=orbatContents();}
     if(snapshot&&e.target.id==='filter-group'){groupFilter=e.target.value;elementFilter='';$('filter-element').innerHTML=filterOptions(filterElements(),'');$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
     if(snapshot&&e.target.id==='filter-element'){elementFilter=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
     if(snapshot&&e.target.id==='live-status-filter'){statusFilter=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}

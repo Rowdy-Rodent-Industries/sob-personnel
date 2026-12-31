@@ -46,3 +46,6 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 @media(max-width: 480px) { .auth-shell { padding: 12px; } .auth-banner { height: 95px; } .auth-content { padding: 20px 16px; } }
 
 .auth-link-button { min-height:44px; border-radius:5px; border:1px solid var(--cyan); background:var(--cyan); color:#07121f; text-decoration:none; font-weight:700; padding:10px 16px; text-align:center; flex:1; }
+
+.auth-logo{display:block;width:56px;height:56px;object-fit:contain;flex:0 0 56px}
+

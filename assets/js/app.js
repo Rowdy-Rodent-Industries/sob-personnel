@@ -610,13 +610,13 @@ function render() {
   if (role === 'Applicant') page = 'apply';
   else if (!access(page) || !views[page]) page = 'home';
   if (!logged) {
-    $('#app').innerHTML = '<main class="login"><div class="panel"><div class="mark">SOB</div><div class="eyebrow" style="margin-top:20px">Republic Command</div><h1>Personnel access</h1><p class="muted">Special Operations Brigade personnel management system.</p><label class="field">Demo role<select id="login-role">' +
+    $('#app').innerHTML = '<main class="login"><div class="panel"><img class="brand-logo" src="assets/images/logo.webp" alt="Special Operations Brigade logo" width="54" height="54"><div class="eyebrow" style="margin-top:20px">Republic Command</div><h1>Personnel access</h1><p class="muted">Special Operations Brigade personnel management system.</p><label class="field">Demo role<select id="login-role">' +
     option([...roles, 'Applicant'], role) +
     '</select></label>' + btn('Continue with Discord (demo)', 'login', 'primary') +
     '<p class="small muted" style="margin-top:14px">No account authentication. Choose Applicant to test the one-time application workflow. Fictional data only.</p></div></main>';
     return
   }
-  $('#app').innerHTML = '<div class="shell"><div class="mobile-overlay" data-act="menu"></div><aside class="sidebar"><div class="brand"><div class="mark">SOB</div><div><strong>REPUBLIC</strong><small>COMMAND PORTAL</small></div></div>' +
+  $('#app').innerHTML = '<div class="shell"><div class="mobile-overlay" data-act="menu"></div><aside class="sidebar"><div class="brand"><img class="brand-logo" src="assets/images/logo.webp" alt="Special Operations Brigade logo" width="54" height="54"><div><strong>REPUBLIC</strong><small>COMMAND PORTAL</small></div></div>' +
   nav.filter(([title, items]) => role !== 'Applicant' && items.some(([id]) => access(id))).map(([title, items]) => '<nav class="navgroup" aria-label="' + title + '"><h4>' + title + '</h4>' + items.filter(([id]) => access(id)).map(([id, icon, label]) => '<button class="navitem ' + (page === id ? 'active' : '') + '" data-act="go:' + id + '"><span class="icon" aria-hidden="true">' + icon +
   '</span>' + label +
   '</button>').join('') +
@@ -662,4 +662,5 @@ const personSel = (id) => {
 const personFrom = f => db.people.find(p => p.id === String(f.person || '').split(' · ')[0]);
 
 let editingPerson = null;
+
 
