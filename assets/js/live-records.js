@@ -69,9 +69,9 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
    const link=typeof data.knowledge_base==='string'&&/^https:\/\/[^\s]+$/.test(data.knowledge_base)?'<a class="btn" href="'+esc(data.knowledge_base)+'" target="_blank" rel="noopener noreferrer">Open knowledge base</a>':'<p class="muted">Knowledge base link not configured.</p>';
    return panel('Knowledge base',link+(admin?'<details class="recruit-settings"><summary>Administrator settings</summary><form id="recruit-config"><div class="toolbar">'+label('Knowledge base URL','<input id="recruit-kb" type="url" required value="'+esc(data.knowledge_base||'')+'" placeholder="https://…">')+'<button class="btn primary" type="submit">Save link</button></div></form></details>':''))+
     panel('Applications',data.applications.map(a=>'<article class="record-person"><div class="panelheader"><strong>'+esc(a.name)+' · '+esc(a.number)+'</strong><span class="live-status">'+esc(a.state==='Denied'?'Closed':a.state)+'</span></div><p>'+esc(a.kind)+(a.company?' · '+esc(a.company):'')+(a.spec?' · '+esc(a.spec):'')+'</p>'+
-      (a.source?'<p>Source: '+esc(a.source)+(a.referral?' · '+esc(a.referral):'')+'</p>':'')+(a.details?'<p>'+esc(a.details)+'</p>':'')+
+      (a.source?'<p>Source: '+esc(a.source)+(a.referral?' · '+esc(a.referral):'')+'</p>':'')+(a.details?'<p>'+esc(a.details)+'</p>':'')+(a.kind==='Returning'&&a.reference?'<p>Request reference: <strong>'+esc(a.reference)+'</strong></p>':'')+
       (a.kind==='New'?'<p class="small muted">'+(a.confirmed?'All applicant acknowledgements recorded.':'Acknowledgements incomplete.')+'</p>':'')+
-      (a.state==='Pending'?'<div class="actions">'+(a.kind==='New'?'<label class="record-check"><input type="checkbox" id="confirm-'+esc(a.id)+'">I confirmed eligibility and completed the Discord walkthrough.</label>':'')+'<button class="btn primary" data-rec-action="accept" data-id="'+esc(a.id)+'">Accept</button><button class="btn" data-rec-action="deny" data-id="'+esc(a.id)+'">Decline</button></div>':'')+'</article>').join('')||'<p class="muted">No submitted applications.</p>');
+      (a.state==='Pending'?'<div class="actions">'+(a.kind==='New'?'<label class="record-check"><input type="checkbox" id="confirm-'+esc(a.id)+'">I confirmed eligibility and completed the Discord walkthrough.</label>':'<label class="record-check"><input type="checkbox" id="confirm-'+esc(a.id)+'">I independently verified the member and confirmed this request reference through their known Discord account.</label>')+'<button class="btn primary" data-rec-action="accept" data-id="'+esc(a.id)+'">Accept</button><button class="btn" data-rec-action="deny" data-id="'+esc(a.id)+'">Decline</button></div>':'')+'</article>').join('')||'<p class="muted">No submitted applications.</p>');
  }
  function render(){
    content.innerHTML='<div class="pagehead"><h1>'+esc(title())+'</h1><button class="btn" data-rec-action="reload">Refresh</button></div><p role="status" id="records-message" class="live-error"></p>'+
@@ -106,8 +106,8 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
    if(a==='cancel-correct'){correcting=null;render();return;}
    if(a==='award-person'){awardPerson=id;render();content.scrollIntoView({block:'start'});return;}
    if(a==='cancel-award'){awardPerson='';render();return;}
-   if(a==='accept'||a==='deny'){const app=data.applications.find(x=>x.id===id);if(a==='accept'&&app?.kind==='New'&&!$('confirm-'+id)?.checked){displayError(Error('Confirm recruiter walkthrough and eligibility first.'));return;}
-     if(window.confirm((a==='accept'?'Accept':'Decline')+' this application?'))write(a,{id,walkthrough:!!$('confirm-'+id)?.checked});}
+   if(a==='accept'||a==='deny'){const app=data.applications.find(x=>x.id===id);if(a==='accept'&&!$('confirm-'+id)?.checked){displayError(Error(app?.kind==='Returning'?'Verify the member and request reference first.':'Confirm recruiter walkthrough and eligibility first.'));return;}
+     if(window.confirm((a==='accept'?'Accept':'Decline')+' this application?'))write(a,{id,walkthrough:app?.kind==='New'&&!!$('confirm-'+id)?.checked,identity_verified:app?.kind==='Returning'&&!!$('confirm-'+id)?.checked});}
  });
  document.addEventListener('submit',e=>{if(!mode||!data)return;
    if(e.target.id==='record-form'){e.preventDefault();if(!correcting&&!selected.size){displayError(Error('Select at least one person.'));return;}

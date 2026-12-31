@@ -40,9 +40,9 @@
     const portalLink=byId('live-portal-link');
     portalLink.hidden=!(canOpen||canApply);
     portalLink.href=canApply?'apply.html':'portal.html';
-    portalLink.textContent=canApply?'Open application':'Open live portal';
+    portalLink.textContent=canApply?'Apply or return':'Open live portal';
     byId('auth-access-detail').textContent = context
-      ? canOpen ? 'Your account is verified. Open the personnel portal.' : canApply ? 'Complete your application to join the brigade.' : 'Your account is verified. Access is not yet available.'
+      ? canOpen ? 'Your account is verified. Open the personnel portal.' : canApply ? 'Apply as a new member or request access to an existing dossier.' : 'Your account is verified. Access is not yet available.'
       : 'Discord sign-in succeeded, but portal access could not be verified. Contact an administrator.';
     userPanel.hidden = false;
     signIn.hidden = true;
@@ -158,6 +158,8 @@
             && Array.isArray(result.data.roles)) context = result.data;
       } catch { /* Keep verified sign-in visible, but never infer permissions. */ }
       showVerified(user, context);
+      // Only route after a fresh OAuth callback; Account remains accessible.
+      if (hadCode && ['Applicant','Returning'].includes(context?.state)) window.location.replace('apply.html');
     } catch {
       clearCallbackParameters();
       showSignedOut('Unable to verify the authentication connection. Please retry.', 'error');

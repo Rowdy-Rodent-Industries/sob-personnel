@@ -10,7 +10,7 @@ vm.runInNewContext(source,{window,document:{getElementById:get,addEventListener(
 const catalogs=[{id:'basic',name:'Basic Training 1',category:'Basic'},{id:'medical',name:'Medical',category:'Core'}];
 const mod=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc:x=>String(x??'').replaceAll('<','&lt;'),elementName:x=>x||'',refresh:async()=>{},call:async(module,action,payload)=>{
  calls.push({module,action,payload});
- if(action==='queue')return {command:true,knowledge_base:'https://example.org/docs',applications:[{id:'req',name:'Alice',number:'0001',kind:'New',state:'Pending',confirmed:true}]};
+ if(action==='queue')return {command:true,knowledge_base:'https://example.org/docs',applications:[{id:'req',name:'Alice',number:'0001',kind:'New',state:'Pending',confirmed:true},{id:'return',name:'Bob',number:'0002',kind:'Returning',state:'Pending',reference:'123abc456def'}]};
  if(action==='list')return {allowed:['a','b'],catalog:catalogs,earned:[],history:[{id:'h1',personnel_id:'a',catalog_id:'basic',name:'Basic Training 1',result:'Passed',date:'2026-01-01',notes:'History note'}]};
  return {saved:true};
 }});
@@ -32,5 +32,8 @@ const ready=()=>new Promise(r=>setImmediate(r));
  get('confirm-req').checked=true;
  events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'req'}})}});await ready();
  assert.equal(calls.at(-1).action,'accept');assert.equal(calls.at(-1).payload.walkthrough,true);
+ await mod.open('recruitment');assert.match(content.innerHTML,/123abc456def/);assert.match(content.innerHTML,/independently verified/);
+ get('confirm-return').checked=false;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).action,'queue');
+ get('confirm-return').checked=true;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).payload.identity_verified,true);
  console.log('PASS: live batch record selection, notes, scoped personnel, history search, award checkboxes and recruiter acceptance.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

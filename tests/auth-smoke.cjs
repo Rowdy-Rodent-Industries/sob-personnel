@@ -20,7 +20,7 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   };
   let stateChange;
   const window={
-    location:{href:url},sessionStorage:{},history:{replaceState(a,b,destination){calls.push(['clean',destination]);}},
+    location:{href:url,replace(destination){calls.push(['navigate',destination]);}},sessionStorage:{},history:{replaceState(a,b,destination){calls.push(['clean',destination]);}},
     supabase:sdk?{createClient(url,key,options){calls.push(['createClient',url,key,options]);return {
       async rpc(name){calls.push(['rpc',name]);return {data:context,error:contextError};},
       auth:{
@@ -64,6 +64,7 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   assert.equal(b.get('auth-access').textContent,'Applicant');
   assert.equal(b.get('live-portal-link').hidden,false);
   assert.equal(b.get('live-portal-link').href,'apply.html');
+  assert.ok(b.calls.some(x=>x[0]==='navigate'&&x[1]==='apply.html'));
   assert.ok(b.calls.some(x=>x[0]==='rpc'&&x[1]==='sob_get_access_context'));
   assert.equal(b.get('auth-user').hidden,false);
   assert.equal(b.get('auth-name').textContent,user.user_metadata.name);

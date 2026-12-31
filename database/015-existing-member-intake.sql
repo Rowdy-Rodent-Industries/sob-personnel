@@ -1,0 +1,159 @@
+-- Accept existing-member claims only after command verifies the request.
+-- Remove VCT from the three specialization prerequisite mappings, preserving completed records.
+BEGIN;
+CREATE OR REPLACE FUNCTION sob_private.recruitment(p_action text, p_data jsonb DEFAULT '{}'::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  DECLARE
+    c jsonb;
+    actor uuid;
+    own_person uuid;
+    admin boolean;
+    recruiter boolean;
+    command boolean;
+    v_state text;
+    request_kind text;
+    app public.sob_applications%ROWTYPE;
+    person public.sob_personnel%ROWTYPE;
+    pid uuid;
+    aid uuid;
+    nm text;
+    num text;
+    spec text;
+    company text;
+    src text;
+    referral text;
+    old_slot text;
+    day_now date := (now() AT TIME ZONE 'America/New_York')::date;
+  BEGIN
+    IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Discord authentication required'; END IF;
+    c := sob_private.get_access_context();
+    v_state := c->>'state';
+    actor := (SELECT id FROM public.sob_discord_accounts WHERE auth_user_id=auth.uid());
+    IF actor IS NULL OR coalesce(v_state,'') NOT IN ('Applicant','Returning','Member','Administrator') THEN RAISE EXCEPTION 'Account verification required'; END IF;
+    own_person := (SELECT personnel_id FROM public.sob_discord_accounts WHERE id=actor);
+    admin := v_state='Administrator' AND EXISTS(SELECT 1 FROM public.sob_account_roles WHERE account_id=actor AND role_id='administrator' AND scope_element_id IS NULL AND revoked_at IS NULL);
+    command := admin OR (v_state='Member' AND EXISTS(SELECT 1 FROM public.sob_account_roles r JOIN public.sob_elements e ON e.id=r.scope_element_id WHERE r.account_id=actor AND r.role_id='leadership' AND r.revoked_at IS NULL AND e.kind='brigade' AND e.active));
+    recruiter := command OR (v_state='Member' AND EXISTS(SELECT 1 FROM public.sob_account_roles WHERE account_id=actor AND role_id='recruiter' AND scope_element_id IS NULL AND revoked_at IS NULL));
+
+    IF p_action='intake' THEN
+      IF v_state NOT IN ('Applicant','Returning') THEN RAISE EXCEPTION 'Current personnel do not need to apply'; END IF;
+      RETURN jsonb_build_object('state',v_state,
+        'application',(SELECT jsonb_build_object('state',a.state,'kind',a.kind,'submitted_at',a.submitted_at,'reference',left(replace(a.id::text,'-',''),12)) FROM public.sob_applications a WHERE a.account_id=actor ORDER BY a.created_at DESC LIMIT 1),
+        'companies',(SELECT coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name,'weekday',operation_weekday,'time',operation_time,'timezone',operation_timezone) ORDER BY CASE operation_weekday WHEN 5 THEN 1 WHEN 6 THEN 2 WHEN 0 THEN 3 ELSE 4 END,operation_weekday),'[]'::jsonb) FROM public.sob_elements WHERE kind='company' AND active),
+        'training',(SELECT coalesce(jsonb_agg(jsonb_build_object('spec',t.specialization_code,'name',k.name,'category',k.category) ORDER BY k.category,k.name),'[]'::jsonb) FROM public.sob_specialization_training t JOIN public.sob_training_catalog k ON k.id=t.training_id),
+        'catalog',(SELECT coalesce(jsonb_agg(jsonb_build_object('name',name,'category',category) ORDER BY category,name),'[]'::jsonb) FROM public.sob_training_catalog WHERE active),
+        'knowledge_base',(SELECT nullif(value->>'knowledge_base_url','') FROM public.sob_settings WHERE key='recruitment_policy'));
+    ELSIF p_action IN ('check','submit') THEN
+      IF v_state NOT IN ('Applicant','Returning') THEN RAISE EXCEPTION 'Current members cannot apply'; END IF;
+      PERFORM 1 FROM public.sob_discord_accounts WHERE id=actor FOR UPDATE;
+      IF EXISTS(SELECT 1 FROM public.sob_applications WHERE account_id=actor AND state='Pending') THEN RAISE EXCEPTION 'An application is already pending'; END IF;
+      request_kind := coalesce(nullif(p_data->>'kind',''),CASE WHEN v_state='Returning' THEN 'Returning' ELSE 'New' END);
+      IF request_kind NOT IN ('New','Returning') OR (v_state='Returning' AND request_kind<>'Returning') THEN
+        RAISE EXCEPTION 'Choose the correct application type';
+      END IF;
+      nm := btrim(p_data->>'name'); num := p_data->>'number';
+      IF nm IS NULL OR char_length(nm) NOT BETWEEN 1 AND 40 OR num IS NULL OR num !~ '^[0-9]{4}$' THEN RAISE EXCEPTION 'Enter a name and four-digit number'; END IF;
+      IF request_kind='Returning' THEN
+        -- Unlinked claims are deliberately not looked up here: only command
+        -- can resolve a claim after independently verifying the member.
+        IF own_person IS NOT NULL THEN
+        person := (SELECT p FROM public.sob_personnel p WHERE p.id=own_person AND p.status IN ('Discharged','Retired'));
+        IF person.id IS NULL OR lower(btrim(person.name))<>lower(nm) OR person.personnel_number<>num THEN RAISE EXCEPTION 'Details do not match your linked former dossier; contact command'; END IF;
+        END IF;
+      ELSE
+        IF EXISTS(SELECT 1 FROM public.sob_personnel WHERE lower(btrim(name))=lower(nm) AND status NOT IN ('Discharged','Retired'))
+          OR EXISTS(SELECT 1 FROM public.sob_applications WHERE kind='New' AND state='Pending' AND lower(btrim(desired_name))=lower(nm)) THEN RAISE EXCEPTION 'Name already in use or reserved'; END IF;
+        IF EXISTS(SELECT 1 FROM public.sob_personnel WHERE personnel_number=num)
+          OR EXISTS(SELECT 1 FROM public.sob_applications WHERE kind='New' AND state='Pending' AND desired_number=num) THEN RAISE EXCEPTION 'Personnel number already in use or reserved'; END IF;
+      END IF;
+      IF p_action='check' THEN RETURN jsonb_build_object('available',true); END IF;
+      aid := gen_random_uuid();
+      IF request_kind='Returning' THEN
+        IF char_length(coalesce(p_data->>'details','')) NOT BETWEEN 1 AND 2000 THEN RAISE EXCEPTION 'Provide a brief explanation for command'; END IF;
+        INSERT INTO public.sob_applications(id,account_id,kind,wizard_step,desired_name,desired_number,returning_personnel_id,return_details,submitted_at)
+          VALUES(aid,actor,'Returning',6,nm,num,own_person,jsonb_build_object('details',p_data->>'details'),clock_timestamp());
+      ELSE
+        company := p_data->>'company'; spec := p_data->>'spec'; src := p_data->>'source'; referral := nullif(btrim(p_data->>'referral'),'');
+        IF NOT EXISTS(SELECT 1 FROM public.sob_elements WHERE id=company AND kind='company' AND active) OR spec IS NULL OR spec NOT IN ('ARC','RC','JT','Warden') THEN RAISE EXCEPTION 'Choose an operation day and specialization'; END IF;
+        IF coalesce(p_data->>'age','')<>'true' OR coalesce(p_data->>'exclusive','')<>'true' OR coalesce(p_data->>'available','')<>'true'
+          OR coalesce(p_data->>'progression','')<>'true' OR coalesce(p_data->>'orientation','')<>'true' OR coalesce(p_data->>'discord','')<>'true' THEN RAISE EXCEPTION 'Complete all required confirmations'; END IF;
+        IF src IS NULL OR src NOT IN ('Reddit','Mod Discord','Allied Discord','Friends','Instagram','YouTube','TikTok','Steam','Other') OR (src IN ('Friends','Other') AND referral IS NULL) OR char_length(referral)>300 THEN RAISE EXCEPTION 'Complete recruitment source'; END IF;
+        INSERT INTO public.sob_applications(id,account_id,kind,wizard_step,desired_name,desired_number,preferred_company_id,preferred_specialization,eligibility_confirmed,progression_acknowledged,orientation_confirmed,discord_walkthrough_confirmed,recruitment_source,referral_detail,submitted_at)
+          VALUES(aid,actor,'New',6,nm,num,company,spec,true,true,true,true,src,referral,clock_timestamp());
+      END IF;
+      INSERT INTO public.sob_audit_log(actor_account_id,action,target_type,target_id) VALUES(actor,'application.submitted','application',aid::text);
+      RETURN jsonb_build_object('saved',true,'state','Pending','reference',left(replace(aid::text,'-',''),12));
+    END IF;
+
+    IF NOT recruiter THEN RAISE EXCEPTION 'Recruiter or command access required' USING ERRCODE='42501'; END IF;
+    IF p_action='config' THEN
+      IF NOT admin THEN RAISE EXCEPTION 'Administrator access required' USING ERRCODE='42501'; END IF;
+      IF coalesce(p_data->>'knowledge_base','') !~ '^https://[^[:space:]]+$' OR char_length(p_data->>'knowledge_base')>500 THEN RAISE EXCEPTION 'Enter a valid HTTPS knowledge base URL'; END IF;
+      UPDATE public.sob_settings SET value=jsonb_set(value,'{knowledge_base_url}',to_jsonb(p_data->>'knowledge_base')),updated_at=clock_timestamp(),updated_by=actor WHERE key='recruitment_policy';
+      RETURN jsonb_build_object('saved',true);
+    END IF;
+    IF p_action='queue' THEN
+      RETURN jsonb_build_object('command',command,'knowledge_base',(SELECT value->>'knowledge_base_url' FROM public.sob_settings WHERE key='recruitment_policy'),'applications',
+        (SELECT coalesce(jsonb_agg(jsonb_build_object('id',a.id,'kind',a.kind,'state',a.state,'name',a.desired_name,'number',a.desired_number,'company',e.name,'spec',a.preferred_specialization,'source',a.recruitment_source,'referral',a.referral_detail,'details',a.return_details->>'details','reference',CASE WHEN a.kind='Returning' THEN left(replace(a.id::text,'-',''),12) END,'submitted',a.submitted_at,'confirmed',a.eligibility_confirmed AND a.progression_acknowledged AND a.orientation_confirmed AND a.discord_walkthrough_confirmed) ORDER BY a.created_at DESC),'[]'::jsonb)
+         FROM public.sob_applications a LEFT JOIN public.sob_elements e ON e.id=a.preferred_company_id WHERE a.submitted_at IS NOT NULL AND (a.kind='New' OR command)));
+    END IF;
+    IF p_action IS NULL OR p_action NOT IN ('accept','deny') THEN RAISE EXCEPTION 'Unsupported recruitment action'; END IF;
+    aid := (p_data->>'id')::uuid;
+    PERFORM 1 FROM public.sob_applications WHERE id=aid FOR UPDATE;
+    app := (SELECT a FROM public.sob_applications a WHERE a.id=aid);
+    IF app.id IS NULL OR app.state<>'Pending' OR app.submitted_at IS NULL THEN RAISE EXCEPTION 'Application is not pending'; END IF;
+    IF app.kind='Returning' AND NOT command THEN RAISE EXCEPTION 'Command approval required'; END IF;
+    PERFORM 1 FROM public.sob_discord_accounts WHERE id=app.account_id FOR UPDATE;
+    IF p_action='accept' THEN
+      IF app.kind='New' THEN
+        IF coalesce(p_data->>'walkthrough','')<>'true' OR NOT (app.eligibility_confirmed AND app.progression_acknowledged AND app.orientation_confirmed AND app.discord_walkthrough_confirmed) THEN RAISE EXCEPTION 'Recruiter must confirm walkthrough and eligibility'; END IF;
+        IF EXISTS(SELECT 1 FROM public.sob_discord_accounts WHERE id=app.account_id AND personnel_id IS NOT NULL) THEN RAISE EXCEPTION 'Account already has a dossier'; END IF;
+        pid := gen_random_uuid();
+        INSERT INTO public.sob_personnel(id,personnel_number,name,rank_id,status,joined_on,preferred_company_id,preferred_specialization)
+          VALUES(pid,app.desired_number,app.desired_name,'recruit','Active',day_now,app.preferred_company_id,app.preferred_specialization);
+        UPDATE public.sob_discord_accounts SET personnel_id=pid WHERE id=app.account_id;
+        INSERT INTO public.sob_service_history(personnel_id,event_type,effective_on,new_value,recorded_by)
+          VALUES(pid,'Enlistment',day_now,jsonb_build_object('rank_id','recruit','status','Active'),actor);
+      ELSE
+        IF coalesce(p_data->>'identity_verified','')<>'true' THEN RAISE EXCEPTION 'Command must independently verify the member and request reference'; END IF;
+        pid := coalesce(app.returning_personnel_id,(SELECT p.id FROM public.sob_personnel p WHERE p.personnel_number=app.desired_number AND lower(btrim(p.name))=lower(btrim(app.desired_name))));
+        SELECT * INTO person FROM public.sob_personnel p WHERE p.id=pid FOR UPDATE;
+        IF person.id IS NULL OR lower(btrim(person.name))<>lower(btrim(app.desired_name)) OR person.personnel_number<>app.desired_number
+          OR EXISTS(SELECT 1 FROM public.sob_discord_accounts WHERE id=app.account_id AND personnel_id IS NOT NULL AND personnel_id<>pid)
+          OR EXISTS(SELECT 1 FROM public.sob_discord_accounts WHERE personnel_id=pid AND id<>app.account_id)
+          THEN RAISE EXCEPTION 'No matching available dossier; contact an administrator to resolve this claim'; END IF;
+        -- Preserve all existing personnel records, status, billet and rank.
+        -- A unique personnel_id constraint prevents concurrent duplicate links.
+        UPDATE public.sob_discord_accounts SET personnel_id=pid WHERE id=app.account_id AND personnel_id IS NULL;
+        IF FOUND THEN
+          INSERT INTO public.sob_service_history(personnel_id,event_type,effective_on,recorded_by)
+            VALUES(pid,'Discord account linked',day_now,actor);
+        END IF;
+        UPDATE public.sob_applications SET returning_personnel_id=pid WHERE id=aid;
+        IF person.status IN ('Discharged','Retired') THEN
+        old_slot := (SELECT previous_billet_id FROM public.sob_archive_periods WHERE personnel_id=pid AND ended_on IS NULL);
+        IF old_slot IS NOT NULL THEN
+          PERFORM 1 FROM public.sob_billet_slots WHERE id=old_slot FOR UPDATE;
+          IF NOT EXISTS(SELECT 1 FROM public.sob_billet_slots s JOIN public.sob_elements e ON e.id=s.element_id WHERE s.id=old_slot AND s.active AND e.active) OR EXISTS(SELECT 1 FROM public.sob_personnel WHERE billet_slot_id=old_slot) THEN old_slot:=NULL; END IF;
+        END IF;
+        UPDATE public.sob_archive_periods SET ended_on=day_now WHERE personnel_id=pid AND ended_on IS NULL;
+        UPDATE public.sob_personnel SET status='Active',archived_at=NULL,billet_slot_id=old_slot,updated_at=clock_timestamp() WHERE id=pid;
+        INSERT INTO public.sob_service_history(personnel_id,event_type,effective_on,previous_value,new_value,recorded_by)
+          VALUES(pid,'Reinstated',day_now,jsonb_build_object('status',person.status),jsonb_build_object('status','Active','billet_slot_id',old_slot),actor);
+        END IF;
+      END IF;
+    END IF;
+    UPDATE public.sob_applications SET state=CASE WHEN p_action='accept' THEN 'Accepted' ELSE 'Denied' END,decided_at=clock_timestamp(),decided_by=actor WHERE id=aid;
+    INSERT INTO public.sob_audit_log(actor_account_id,action,target_type,target_id,after_value) VALUES(actor,'application.'||p_action,'application',aid::text,jsonb_build_object('personnel_id',pid));
+    RETURN jsonb_build_object('saved',true);
+  END;
+  $function$
+;
+-- Preserve the existing authenticated execution grant required by the public invoker RPC.
+REVOKE ALL ON FUNCTION sob_private.recruitment(text,jsonb) FROM public,anon;
+DELETE FROM public.sob_specialization_training WHERE training_id='vct' AND specialization_code IN ('ARC','RC','JT');
+COMMIT;
