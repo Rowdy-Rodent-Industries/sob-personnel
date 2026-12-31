@@ -65,7 +65,9 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
    return panel('Issue / edit awards · '+personName(awardPerson),'<form id="award-form"><div class="award-categories">'+categories.map(cat=>'<fieldset><legend>'+esc(cat)+'</legend>'+data.catalog.filter(x=>x.category===cat&&!x.service_months).map(x=>'<label class="record-check"><input type="checkbox" name="award" value="'+esc(x.id)+'"'+(data.earned.some(q=>q.personnel_id===awardPerson&&q.id===x.id)?' checked':'')+'>'+esc(x.name)+'</label>').join('')+'</fieldset>').join('')+'</div><p class="muted small">Service stars are calculated automatically in the dossier.</p>'+label('Citation / notes','<textarea id="rec-notes" maxlength="2000" rows="3"></textarea>')+'<div class="actions"><button class="btn primary" type="submit">Save awards</button><button class="btn" type="button" data-rec-action="cancel-award">Cancel</button></div></form>');
  }
  function recruitment(){
-   return (data.command?panel('Recruitment settings','<form id="recruit-config"><div class="toolbar">'+label('Knowledge base URL','<input id="recruit-kb" type="url" required value="'+esc(data.knowledge_base||'')+'" placeholder="https://…">')+'<button class="btn primary" type="submit">Save link</button></div></form>'):'')+
+   const admin=getSnapshot()?.access?.administrator===true;
+   const link=typeof data.knowledge_base==='string'&&/^https:\/\/[^\s]+$/.test(data.knowledge_base)?'<a class="btn" href="'+esc(data.knowledge_base)+'" target="_blank" rel="noopener noreferrer">Open knowledge base</a>':'<p class="muted">Knowledge base link not configured.</p>';
+   return panel('Knowledge base',link+(admin?'<details class="recruit-settings"><summary>Administrator settings</summary><form id="recruit-config"><div class="toolbar">'+label('Knowledge base URL','<input id="recruit-kb" type="url" required value="'+esc(data.knowledge_base||'')+'" placeholder="https://…">')+'<button class="btn primary" type="submit">Save link</button></div></form></details>':''))+
     panel('Applications',data.applications.map(a=>'<article class="record-person"><div class="panelheader"><strong>'+esc(a.name)+' · '+esc(a.number)+'</strong><span class="live-status">'+esc(a.state==='Denied'?'Closed':a.state)+'</span></div><p>'+esc(a.kind)+(a.company?' · '+esc(a.company):'')+(a.spec?' · '+esc(a.spec):'')+'</p>'+
       (a.source?'<p>Source: '+esc(a.source)+(a.referral?' · '+esc(a.referral):'')+'</p>':'')+(a.details?'<p>'+esc(a.details)+'</p>':'')+
       (a.kind==='New'?'<p class="small muted">'+(a.confirmed?'All applicant acknowledgements recorded.':'Acknowledgements incomplete.')+'</p>':'')+
@@ -112,7 +114,7 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
      const old=correcting?data.history.find(x=>x.id===correcting):null;
      write(correcting?'correct':'record',{catalog_id:old?.catalog_id||$('rec-catalog').value,result_id:correcting,personnel_ids:[...selected],result:$('rec-result').value,date:$('rec-date').value,notes:$('rec-notes').value});}
    if(e.target.id==='award-form'){e.preventDefault();write('awards_save',{id:awardPerson,awards:[...e.target.querySelectorAll('input[name="award"]:checked')].map(x=>x.value),previous_awards:data.earned.filter(q=>q.personnel_id===awardPerson&&data.catalog.some(c=>c.id===q.id&&!c.service_months)).map(q=>q.id),notes:$('rec-notes').value});}
-   if(e.target.id==='recruit-config'){e.preventDefault();write('config',{knowledge_base:$('recruit-kb').value});}
+   if(e.target.id==='recruit-config'){e.preventDefault();if(getSnapshot()?.access?.administrator!==true)return;write('config',{knowledge_base:$('recruit-kb').value});}
  });
  return {open,close};
 };

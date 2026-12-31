@@ -4,13 +4,13 @@ const source=fs.readFileSync(path.join(__dirname,'../assets/js/live-records.js')
 const nodes=new Map(),events={},calls=[];
 const get=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',querySelectorAll(){return []},querySelector(){return {textContent:''}}});return nodes.get(id);};
 const content={innerHTML:'',querySelectorAll(){return []},scrollIntoView(){}};
-const snapshot={personnel:[{id:'a',name:'Alice',personnel_number:'0001',rank:'Recruit',billet_slot_id:'a1'},{id:'b',name:'Bob',personnel_number:'0002',rank:'Recruit',billet_slot_id:'a1'},{id:'c',name:'Outside',personnel_number:'0003',rank:'Recruit'}],elements:[{id:'brigade',kind:'brigade',name:'SOB'},{id:'c1',parent_id:'brigade',kind:'company',name:'Arca'},{id:'sq',parent_id:'c1',kind:'squad',name:'Squad'}],billet_slots:[{id:'a1',element_id:'sq'}]};
+const snapshot={access:{administrator:false},personnel:[{id:'a',name:'Alice',personnel_number:'0001',rank:'Recruit',billet_slot_id:'a1'},{id:'b',name:'Bob',personnel_number:'0002',rank:'Recruit',billet_slot_id:'a1'},{id:'c',name:'Outside',personnel_number:'0003',rank:'Recruit'}],elements:[{id:'brigade',kind:'brigade',name:'SOB'},{id:'c1',parent_id:'brigade',kind:'company',name:'Arca'},{id:'sq',parent_id:'c1',kind:'squad',name:'Squad'}],billet_slots:[{id:'a1',element_id:'sq'}]};
 const window={confirm:()=>true};
 vm.runInNewContext(source,{window,document:{getElementById:get,addEventListener(e,f){events[e]=f;}},Intl,Date});
 const catalogs=[{id:'basic',name:'Basic Training 1',category:'Basic'},{id:'medical',name:'Medical',category:'Core'}];
 const mod=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc:x=>String(x??'').replaceAll('<','&lt;'),elementName:x=>x||'',refresh:async()=>{},call:async(module,action,payload)=>{
  calls.push({module,action,payload});
- if(action==='queue')return {command:true,applications:[{id:'req',name:'Alice',number:'0001',kind:'New',state:'Pending',confirmed:true}]};
+ if(action==='queue')return {command:true,knowledge_base:'https://example.org/docs',applications:[{id:'req',name:'Alice',number:'0001',kind:'New',state:'Pending',confirmed:true}]};
  if(action==='list')return {allowed:['a','b'],catalog:catalogs,earned:[],history:[{id:'h1',personnel_id:'a',catalog_id:'basic',name:'Basic Training 1',result:'Passed',date:'2026-01-01',notes:'History note'}]};
  return {saved:true};
 }});
@@ -27,7 +27,8 @@ const ready=()=>new Promise(r=>setImmediate(r));
  await mod.open('awards');assert.match(content.innerHTML,/Issue \/ edit/);
  events.click({target:{closest:()=>({dataset:{recAction:'award-person',id:'a'}})}});
  assert.match(content.innerHTML,/name="award"/);
- await mod.open('recruitment');assert.match(content.innerHTML,/Applications/);assert.match(content.innerHTML,/confirmed eligibility/);
+ await mod.open('recruitment');assert.match(content.innerHTML,/Applications/);assert.match(content.innerHTML,/confirmed eligibility/);assert.match(content.innerHTML,/Open knowledge base/);assert.doesNotMatch(content.innerHTML,/recruit-config/);
+ snapshot.access.administrator=true;await mod.open('recruitment');assert.match(content.innerHTML,/recruit-config/);
  get('confirm-req').checked=true;
  events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'req'}})}});await ready();
  assert.equal(calls.at(-1).action,'accept');assert.equal(calls.at(-1).payload.walkthrough,true);
