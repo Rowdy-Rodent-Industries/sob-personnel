@@ -1,7 +1,7 @@
 'use strict';
 
-// First live integration: verify only the Discord identity.
-// No personnel API requests or role grants are made by this page.
+// Verify Discord identity and read the server-assigned account context.
+// No direct personnel table access or role grants are made by this page.
 (() => {
   const config = window.SOB_SUPABASE_CONFIG;
   const byId = id => document.getElementById(id);
@@ -21,6 +21,8 @@
     userPanel.hidden = true;
     byId('auth-name').textContent = '';
     byId('auth-id').textContent = '';
+    byId('auth-access').textContent = '';
+    byId('auth-roles').textContent = '';
     signOut.hidden = true;
     signIn.hidden = false;
     signIn.disabled = !client;
@@ -28,18 +30,25 @@
     message(text, kind);
   }
 
-  function showVerified(user) {
+  function showVerified(user, context = null) {
     // Metadata is display-only, never used to decide what the user may access.
     const meta = user.user_metadata || {};
     byId('auth-name').textContent = meta.full_name || meta.name || meta.preferred_username || 'Discord user';
     byId('auth-id').textContent = user.id;
+    byId('auth-access').textContent = context?.state || 'Account linking not configured';
+    byId('auth-roles').textContent = Array.isArray(context?.roles) && context.roles.length
+      ? context.roles.map(r => r.name + (r.scope_element_id ? ' · ' + r.scope_element_id : '')).join(', ')
+      : 'None';
+    byId('auth-access-detail').textContent = context
+      ? 'The server verified your portal access. Live personnel records remain locked until the data access migration is installed.'
+      : 'Discord sign-in succeeded, but the account-linking migration could not be verified. Ask the site administrator to check migration 002.';
     userPanel.hidden = false;
     signIn.hidden = true;
     signIn.disabled = true;
     signOut.hidden = false;
     signOut.disabled = false;
     busy = false;
-    message('Discord authentication verified.', 'success');
+    message(context ? 'Discord authentication and portal access verified.' : 'Discord authentication verified; account access not yet verified.', context ? 'success' : '');
   }
 
   function clearCallbackParameters() {
@@ -138,7 +147,15 @@
         showSignedOut('Use a Discord account to sign into the SOB portal.', 'error');
         return;
       }
-      showVerified(user);
+      // No role or account ID is supplied by the client. The RPC uses auth.uid()
+      // and a verified provider identity; its response is for display only.
+      let context = null;
+      try {
+        const result = await client.rpc('sob_get_access_context');
+        if (!result.error && ['Administrator','Member','Applicant','Returning'].includes(result.data?.state)
+            && Array.isArray(result.data.roles)) context = result.data;
+      } catch { /* Keep verified sign-in visible, but never infer permissions. */ }
+      showVerified(user, context);
     } catch {
       clearCallbackParameters();
       showSignedOut('Unable to verify the authentication connection. Please retry.', 'error');

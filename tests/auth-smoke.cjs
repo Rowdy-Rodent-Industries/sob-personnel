@@ -11,7 +11,7 @@ const demo=fs.readFileSync(path.join(root,'demo.html'),'utf8');
 const redirect='https://rowdy-rodent-industries.github.io/sob-personnel/';
 const ready=()=>new Promise(resolve=>setImmediate(resolve));
 
-async function boot({session=null,user=null,sessionError=null,oauthError=null,verifyError=null,sdk=true,url=redirect}={}) {
+async function boot({session=null,user=null,sessionError=null,oauthError=null,verifyError=null,context={state:'Applicant',roles:[]},contextError=null,sdk=true,url=redirect}={}) {
   const elements=new Map(), calls=[];
   const get=id=>{
     if (!elements.has(id)) elements.set(id,{id,textContent:'',dataset:{},hidden:false,disabled:false,handlers:{},
@@ -22,6 +22,7 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   const window={
     location:{href:url},sessionStorage:{},history:{replaceState(a,b,destination){calls.push(['clean',destination]);}},
     supabase:sdk?{createClient(url,key,options){calls.push(['createClient',url,key,options]);return {
+      async rpc(name){calls.push(['rpc',name]);return {data:context,error:contextError};},
       auth:{
         onAuthStateChange(fn){stateChange=fn;},
         async getSession(){calls.push(['session']);return {data:{session},error:sessionError};},
@@ -58,7 +59,9 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
 
   const user={id:'test-supabase-uuid',identities:[{provider:'discord'}],user_metadata:{name:'<img src=x onerror=alert(1)>'}};
   b=await boot({session:{},user,url:redirect+'?code=one-time-code'});
-  assert.equal(b.get('auth-status').textContent,'Discord authentication verified.');
+  assert.equal(b.get('auth-status').textContent,'Discord authentication and portal access verified.');
+  assert.equal(b.get('auth-access').textContent,'Applicant');
+  assert.ok(b.calls.some(x=>x[0]==='rpc'&&x[1]==='sob_get_access_context'));
   assert.equal(b.get('auth-user').hidden,false);
   assert.equal(b.get('auth-name').textContent,user.user_metadata.name);
   assert.equal(b.get('auth-id').textContent,user.id);
@@ -69,6 +72,13 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   assert.equal(b.get('auth-user').hidden,true);
   assert.equal(b.get('auth-id').textContent,'');
 
+  b=await boot({session:{},user,context:{state:'Administrator',roles:[{name:'Administrator',id:'administrator',scope_element_id:null}]}});
+  assert.equal(b.get('auth-access').textContent,'Administrator');
+  assert.equal(b.get('auth-roles').textContent,'Administrator');
+  b=await boot({session:{},user,contextError:{message:'missing migration'}});
+  assert.equal(b.get('auth-access').textContent,'Account linking not configured');
+  assert.equal(b.get('auth-roles').textContent,'None');
+  assert.equal(b.get('auth-status').dataset.kind,'');
   b=await boot({session:{},user,verifyError:{message:'bad token'}});
   assert.equal(b.get('auth-user').hidden,true);
   assert.match(b.get('auth-status').textContent,/Unable to verify/);
