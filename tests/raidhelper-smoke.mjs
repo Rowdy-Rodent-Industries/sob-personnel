@@ -43,3 +43,21 @@ assert.throws(()=>single({status:'Unknown',className:'Alpha_1'}),/Unknown RSVP/)
 assert.throws(()=>single({status:'No response',className:'Alpha_1'}),/Conflicting RSVP/);
 assert.throws(()=>single({className:'Absence'},{Absence:'Signed up'}),/conflicts/);
 console.log('PASS: all 54 template selections, emoji formatting, absence precedence, custom mapping safeguards and unknown-label handling.');
+
+ // Regression: the actual v4 export uses status:'primary' even for absences.
+ // Only template categories are reproduced here; fake IDs protect member privacy.
+const observedFridayLabels = ['Reservist','Echo_3','Absence','Echo_2','Absence','Charlie_3','Charlie_Command','Control','Absence','Echo_3','Late','Absence','Absence','Tome','Unbilleted','Unbilleted','Echo_3','Charlie_4','Absence','Echo_3','Charlie_1','Absence','Reservist','Late','Absence','Absence','Warden','Echo_2','Charlie_1','Control','Unbilleted','Echo_1','Alor','Reservist','Charlie_3','Absence','Absence','Charlie_Command'];
+const observedFriday = {...event,startTime:'2026-12-18T23:00:00Z',signUps:observedFridayLabels.map((className,index)=>({
+  userId:String(333333333333333300n+BigInt(index)),status:'primary',className,cClassName:className,
+  ...(className==='Late'?{specName:'Tome',cSpecName:'Tome'}:{})
+}))};
+const observedResult = normalize(observedFriday,{event_id:id,date:'2026-12-18'},guild,{},new Date('2026-12-31T12:00:00Z'));
+assert.equal(observedResult.final,true);
+assert.equal(observedResult.rows.length,38);
+assert.equal(observedResult.rows.filter(r=>r.signup==='Declined').length,11);
+assert.equal(observedResult.rows.filter(r=>r.signup==='Signed up').length,27);
+assert.equal(single({status:'PRIMARY',className:'Absence'}),'Declined');
+assert.throws(()=>single({status:'primary'}),/Unknown RSVP/);
+assert.throws(()=>single({status:'primary',className:'Unknown'}),/Unknown RSVP/);
+assert.throws(()=>single({status:'mystery',className:'Echo_1'}),/Unknown RSVP/);
+console.log('PASS: observed Friday export shape (38 reactions; 27 signed up, 11 declined); no personal data used.');
