@@ -76,11 +76,15 @@
     if(title==='trooper')return 3;
     return 4;
   }
+  // Higher command ranks appear first, independently of billet title.
+  const rankOrder=['Brigade Commander','Major','Captain','First Lieutenant','Second Lieutenant','Director','First Sergeant','Sergeant Major','Sergeant','Corporal','Lance Corporal','WOC','WO4','WO3','WO2','WO1','Specialist','Veteran Trooper','Senior Trooper','Trooper','Recruit'];
+  function rankPriority(p){const i=rankOrder.findIndex(r=>r.toLowerCase()===String(p?.rank||'').toLowerCase());return i<0?999:i;}
+  function rankCompare(a,b){return rankPriority(a)-rankPriority(b)||String(a.name).localeCompare(String(b.name));}
   function orgNode(e,seen=new Set(),open=false) {
     if(seen.has(e.id)) return '';
     const next=new Set(seen);next.add(e.id);
     const children=snapshot.elements.filter(x=>x.parent_id===e.id).sort((a,b)=>elementPriority(a)-elementPriority(b)||naturalOrder(a.name,b.name));
-    const seats=snapshot.billet_slots.filter(s=>s.element_id===e.id).sort((a,b)=>billetPriority(a)-billetPriority(b)||naturalOrder(a.title,b.title)||a.seat_number-b.seat_number);
+    const seats=snapshot.billet_slots.filter(s=>s.element_id===e.id).sort((a,b)=>{const pa=currentPeople().find(p=>p.billet_slot_id===a.id),pb=currentPeople().find(p=>p.billet_slot_id===b.id);return (pa&&pb?rankCompare(pa,pb):pa?-1:pb?1:0)||billetPriority(a)-billetPriority(b)||naturalOrder(a.title,b.title)||a.seat_number-b.seat_number;});
     const occupied=seats.filter(s=>currentPeople().some(p=>p.billet_slot_id===s.id)).length;
     const title=e.callsign?e.callsign+' ('+e.name+')':e.name;
     return '<details class="live-org-node" '+(open?'open':'')+'><summary><strong>'+esc(title)+'</strong>'+
@@ -99,7 +103,7 @@
       panel('Brigade headquarters',hq.map(e=>orgNode(e,new Set(),true)).join(''))+
       '<div class="live-org-grid">'+companies.map(e=>panel(e.name,orgNode(e,new Set(),true))).join('')+'</div>'+
       panel('Unbilleted and reserves','<div class="live-org-grid">'+['Unbilleted','Reserves'].map(label=>'<div><h3>'+label+'</h3>'+
-        (currentPeople().filter(p=>assignment(p)===label).map(p=>'<div class="live-seat">'+esc(p.name)+'<small>'+esc(p.rank)+'</small></div>').join('')||'<p class="muted small">No personnel</p>')+'</div>').join('')+'</div>');
+        (currentPeople().filter(p=>assignment(p)===label).sort(rankCompare).map(p=>'<div class="live-seat">'+esc(p.name)+'<small>'+esc(p.rank)+'</small></div>').join('')||'<p class="muted small">No personnel</p>')+'</div>').join('')+'</div>');
   }
   function belongsTo(id,ancestor) {
     const seen=new Set();
