@@ -38,6 +38,35 @@
     const slot=personSlot(p);
     return slot ? elementName(slot.element_id) : 'Unbilleted';
   }
+  // Directory labels are display-only; preserve the full ORBAT path for search and tooltips.
+  function compactAssignment(p) {
+    const slot=personSlot(p);
+    if(archived(p)||p.status==='Reserve'||!slot) return assignment(p);
+    const chain=[], seen=new Set();
+    for(let e=element(slot.element_id);e&&!seen.has(e.id);e=element(e.parent_id)){
+      chain.push(e);seen.add(e.id);
+    }
+    const platoon=chain.find(e=>e.kind==='platoon');
+    const company=chain.find(e=>e.kind==='company');
+    const subunit=chain.find(e=>!['brigade','company','platoon','headquarters'].includes(e.kind));
+    let label, prefix;
+    if(platoon){
+      const name=platoon.name.replace(/\s+platoon$/i,'');
+      label=subunit?name+' '+subunit.name:name+' Platoon';
+      prefix=subunit?.kind==='squad'?'Squad':subunit?.kind==='warden'?'Warden':'Platoon';
+    } else if(company){
+      const name=company.name.replace(/\s+company$/i,'');
+      label=subunit?name+' '+subunit.name:name+' Company';
+      prefix=subunit?.kind==='warden'?'Warden':subunit?.kind==='squad'?'Squad':'Company';
+    } else {
+      const leaf=chain[0];
+      label=leaf?.kind==='brigade'?'Brigade':String(leaf?.name||'').replace(/\s+(?:HQ|Headquarters)$/i,'');
+      prefix=/^Warden\b/i.test(label)?'Warden':/^Brigade\b/i.test(label)?'Brigade':'';
+    }
+    const title=String(slot.title||'').trim();
+    const role=prefix?title.replace(new RegExp('^'+prefix+'\\s+','i'),''):title;
+    return [label,role].filter(Boolean).join(' ')||assignment(p);
+  }
   function badge(s) { return '<span class="live-status '+(s==='Active'?'active':'')+'">'+esc(s)+'</span>'; }
   function currentPeople() { return snapshot.personnel.filter(current); }
   function occupiedSlots() {
@@ -130,12 +159,11 @@
   function personnelRows(scoped=false) {
     const term=query.toLowerCase().trim();
     const list=snapshot.personnel.filter(p=>(!scoped||canManage(p))&&passesFilter(p)&&(statusFilter==='All personnel'||(statusFilter==='Archived personnel'?archived(p):current(p))) &&
-      [p.personnel_number,p.commando_number,p.name,p.rank,p.status,assignment(p),p.specialization].join(' ').toLowerCase().includes(term)).sort(rankCompare);
+      [p.personnel_number,p.commando_number,p.name,p.rank,p.status,assignment(p),compactAssignment(p),personSlot(p)?.title,p.specialization].join(' ').toLowerCase().includes(term)).sort(rankCompare);
     return '<p class="small muted">'+list.length+' records</p><div class="live-table-wrap"><table class="live-table"><thead><tr>'+
-      ['Personnel ID','Commando #','Name','Rank','Assignment','Billet','Operations','Status','Joined','Actions'].map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+
-      (list.length?list.map(p=>'<tr><td>'+esc(p.personnel_number)+'</td><td>'+esc(p.commando_number||'—')+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.rank)+'</td><td>'+esc(assignment(p))+'</td><td>'+
-      esc(personSlot(p)?.title||'—')+'</td><td>'+esc(p.operation_count??0)+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="dossier" data-id="'+esc(p.id)+'">Dossier</button>'+ (canManage(p)?'<button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button>':'')+(command?.membershipButton(p)||'')+'</td></tr>').join(''):
-      '<tr><td colspan="10" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
+      ['Personnel ID','Commando #','Name','Rank','Assignment','Operations','Status','Joined','Actions'].map(t=>'<th'+(t==='Assignment'?' class="directory-assignment"':'')+'>'+t+'</th>').join('')+'</tr></thead><tbody>'+
+      (list.length?list.map(p=>'<tr><td>'+esc(p.personnel_number)+'</td><td>'+esc(p.commando_number||'—')+'</td><td><strong>'+esc(p.name)+'</strong></td><td>'+esc(p.rank)+'</td><td class="directory-assignment" title="'+esc([assignment(p),personSlot(p)?.title].filter(Boolean).join(' · '))+'">'+esc(compactAssignment(p))+'</td><td>'+esc(p.operation_count??0)+'</td><td>'+badge(p.status)+'</td><td>'+esc(p.joined_on||'—')+'</td><td><button type="button" class="btn" data-action="dossier" data-id="'+esc(p.id)+'">Dossier</button>'+ (canManage(p)?'<button type="button" class="btn" data-action="edit-person" data-id="'+esc(p.id)+'">Manage</button>':'')+(command?.membershipButton(p)||'')+'</td></tr>').join(''):
+      '<tr><td colspan="9" class="muted">No matching personnel. No fictional records are imported into Supabase.</td></tr>')+'</tbody></table></div>';
   }
   function personnel() {
     return pageHead('Personnel','Community personnel directory.')+
