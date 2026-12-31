@@ -19,11 +19,11 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc})=>{
  function close(){epoch++;page=null;detail=null;index=null;busy=false;}
  const message=t=>{if($('attendance-message'))$('attendance-message').textContent=t;};
  const pageHead=t=>'<div class="pagehead"><h1>'+esc(t)+'</h1><button class="btn" data-att-action="refresh">Refresh</button></div><p class="live-error" id="attendance-message" role="status"></p>';
- async function open(next){
+ async function open(next,selectedOperation=null){
    if(page!==next)search='';close();page=next;const request=++epoch;content.innerHTML=panel(next==='strikes'?'Brigade strike register':'Attendance','Loading…');
    try{
      if(next==='strikes'){const data=await rpc('strikes');if(request!==epoch)return;strikeRows=data.register;renderStrikes();}
-     else{index=await rpc('operations');if(request!==epoch)return;operation=index.operations.find(o=>o.id===operation)?.id||index.operations.find(o=>o.date<=localDate()&&!o.cancelled)?.id||index.operations[0]?.id||null;if(operation)detail=await rpc('detail',{operation_id:operation});if(request!==epoch)return;render();}
+     else{index=await rpc('operations');if(request!==epoch)return;operation=index.operations.find(o=>o.id===selectedOperation)?.id||index.operations.find(o=>o.id===operation)?.id||index.operations.find(o=>o.date<=localDate()&&!o.cancelled)?.id||index.operations[0]?.id||null;if(operation)detail=await rpc('detail',{operation_id:operation});if(request!==epoch)return;render();}
    }catch(e){if(request===epoch)content.innerHTML=panel('Attendance','<p class="live-error">'+esc(e.message||'Request failed')+'</p>');}
  }
  function operationControls(){
