@@ -24,6 +24,7 @@
     byId('auth-access').textContent = '';
     byId('auth-roles').textContent = '';
     signOut.hidden = true;
+    byId('live-portal-link').hidden = true;
     signIn.hidden = false;
     signIn.disabled = !client;
     busy = false;
@@ -39,8 +40,10 @@
     byId('auth-roles').textContent = Array.isArray(context?.roles) && context.roles.length
       ? context.roles.map(r => r.name + (r.scope_element_id ? ' · ' + r.scope_element_id : '')).join(', ')
       : 'None';
+    const isAdmin=context?.state==='Administrator' && context.roles?.some(r=>r.id==='administrator' && r.scope_element_id===null);
+    byId('live-portal-link').hidden=!isAdmin;
     byId('auth-access-detail').textContent = context
-      ? 'The server verified your portal access. Live personnel records remain locked until the data access migration is installed.'
+      ? isAdmin ? 'Your administrator account is verified. Open the live read-only ORBAT and personnel directory after installing migration 003.' : 'Your account is verified. Additional portal features will be enabled in a future migration.'
       : 'Discord sign-in succeeded, but the account-linking migration could not be verified. Ask the site administrator to check migration 002.';
     userPanel.hidden = false;
     signIn.hidden = true;

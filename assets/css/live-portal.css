@@ -1,0 +1,40 @@
+[hidden] { display:none !important; }
+.live-shell { display:grid; grid-template-columns: 230px minmax(0,1fr); min-height:100vh; }
+.live-sidebar { display:flex; flex-direction:column; min-height:100vh; background:var(--side); border-right:1px solid var(--line); }
+.live-main { min-width:0; }
+.live-sidebar .sidebottom { margin-top:auto; padding:20px; color:var(--muted); font-size:12px; }
+.live-main .content { max-width:1500px; margin:0 auto; }
+.live-main .pagehead { margin-bottom:18px; }
+.live-main .toolbar { flex-wrap:wrap; }
+.live-main .panel { margin-bottom:16px; }
+.live-main .live-hero { background:linear-gradient(90deg,#07121fe8,#07121f8a),url('../images/SOBBanner2.webp') center/cover; min-height:190px; display:grid; align-content:center; padding:26px; }
+.live-hero h1 { margin-bottom:8px; }
+.live-hero p { max-width:490px; }
+.live-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:12px; margin-bottom:18px; }
+.live-org-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:14px; }
+.live-org-node { margin:8px 0; border:1px solid var(--line); border-radius:5px; }
+.live-org-node > summary { cursor:pointer; display:flex; justify-content:space-between; gap:12px; padding:12px; color:var(--text); }
+.live-org-node > .live-org-children { padding:0 10px 10px; }
+.live-seat { display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid var(--line); padding:8px 11px; font-size:13px; }
+.live-seat small { color:var(--muted); }
+.live-seat strong { font-size:13px; }
+.live-search { min-width:210px; }
+.live-table { width:100%; border-collapse:collapse; }
+.live-table th,.live-table td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); }
+.live-table th { color:var(--muted); font-size:12px; }
+.live-table td { font-size:13px; }
+.live-table-wrap { overflow-x:auto; }
+.live-muted { color:var(--muted); }
+.live-status { display:inline-block; border:1px solid var(--line); padding:3px 7px; border-radius:4px; }
+.live-status.active { color:var(--green); }
+.live-error { color:var(--red); }
+@media(max-width:800px) {
+  .live-shell { grid-template-columns:1fr; }
+  .live-sidebar { min-height:0; border-right:0; border-bottom:1px solid var(--line); }
+  .live-sidebar nav { display:flex; gap:8px; padding:8px; }
+  .live-sidebar nav h4,.live-sidebar .sidebottom { display:none; }
+  .live-sidebar .brand { padding:12px 16px; }
+  .live-main .topbar { flex-wrap:wrap; gap:8px; }
+  .live-main .content { padding:16px; }
+  .live-org-grid { grid-template-columns:minmax(0,1fr); }
+}

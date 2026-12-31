@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src https://eszqaaonqtlqsohzscwx.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="SOB Personnel Management — live administrator directory">
+  <title>SOB | Republic Command</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/live-portal.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" defer></script>
+  <script src="assets/js/supabase-config.js" defer></script>
+  <script src="assets/js/live-portal.js" defer></script>
+</head>
+<body>
+  <div class="live-shell">
+    <aside class="live-sidebar">
+      <div class="brand"><div class="mark">SOB</div><div><strong>REPUBLIC</strong><small>COMMAND PORTAL</small></div></div>
+      <nav class="navgroup" aria-label="Live portal navigation" id="live-navigation" hidden>
+        <h4>Personnel management</h4>
+        <button class="navitem active" id="nav-home" data-page="home">Home</button>
+        <button class="navitem" id="nav-orbat" data-page="orbat">ORBAT</button>
+        <button class="navitem" id="nav-personnel" data-page="personnel">Personnel</button>
+      </nav>
+      <div class="sidebottom">● Live database preview<br>Read-only administrator access</div>
+    </aside>
+    <main class="live-main">
+      <header class="topbar">
+        <div class="row"><span class="crumb">COMMAND / <b id="live-page-name">Access</b></span></div>
+        <div class="account"><span class="small muted" id="live-identity"></span><a class="btn" href="./">Account</a><button class="btn" id="live-sign-out" type="button">Sign out</button></div>
+      </header>
+      <div class="content" id="live-content" aria-live="polite"><div class="panel"><h1>Checking access</h1><p class="muted">Connecting to Supabase…</p></div></div>
+    </main>
+  </div>
+</body>
+</html>

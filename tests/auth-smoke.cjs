@@ -61,6 +61,7 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   b=await boot({session:{},user,url:redirect+'?code=one-time-code'});
   assert.equal(b.get('auth-status').textContent,'Discord authentication and portal access verified.');
   assert.equal(b.get('auth-access').textContent,'Applicant');
+  assert.equal(b.get('live-portal-link').hidden,true);
   assert.ok(b.calls.some(x=>x[0]==='rpc'&&x[1]==='sob_get_access_context'));
   assert.equal(b.get('auth-user').hidden,false);
   assert.equal(b.get('auth-name').textContent,user.user_metadata.name);
@@ -75,6 +76,7 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   b=await boot({session:{},user,context:{state:'Administrator',roles:[{name:'Administrator',id:'administrator',scope_element_id:null}]}});
   assert.equal(b.get('auth-access').textContent,'Administrator');
   assert.equal(b.get('auth-roles').textContent,'Administrator');
+  assert.equal(b.get('live-portal-link').hidden,false);
   b=await boot({session:{},user,contextError:{message:'missing migration'}});
   assert.equal(b.get('auth-access').textContent,'Account linking not configured');
   assert.equal(b.get('auth-roles').textContent,'None');
