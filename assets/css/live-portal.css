@@ -100,3 +100,31 @@
 .command-detail-grid .live-seat { flex-wrap:wrap; }
 @media(max-width:1100px) { .command-detail-grid { grid-template-columns:1fr; } }
 @media(max-width:700px) { .command-overview { grid-template-columns:1fr; } .command-strength,.command-readiness { padding:16px; } }
+
+/* Shared calendar: keep the event rail visible as the central page changes. */
+.live-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(230px,275px); align-items:start; max-width:1810px; margin:0 auto; }
+.live-body:has(.live-calendar-rail[hidden]) { grid-template-columns:minmax(0,1fr); }
+.live-body > .content { width:100%; min-width:0; }
+.live-calendar-rail { min-width:0; padding:20px 16px 0 0; position:sticky; top:12px; }
+.live-calendar-rail .panel { padding:14px; }
+.live-calendar-rail .panelheader { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+.live-calendar-rail .panelheader h2 { font-size:15px; }
+.live-calendar-refresh { padding:5px 9px; }
+.live-event-card { display:grid; gap:5px; padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.live-event-card strong { font-size:14px; }
+.live-event-card small,.live-event-card p { color:var(--muted); font-size:12px; margin:0; }
+.live-event-type { color:#60d9ed; font-size:11px; font-weight:600; }
+.live-event-actions { display:flex; flex-wrap:wrap; gap:5px; }
+.live-event-actions:empty { display:none; }
+.live-event-actions .btn { font-size:11px; }
+.live-calendar-view { width:100%; margin-top:8px; }
+.live-calendar-toolbar { display:flex; justify-content:space-between; align-items:center; }
+.live-calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; margin-bottom:20px; }
+.live-calendar-weekday { text-align:center; font-size:12px; color:var(--muted); padding:6px 0; }
+.live-calendar-day { min-width:0; min-height:68px; padding:7px; text-align:left; display:grid; align-content:start; gap:5px; border:1px solid var(--line); border-radius:4px; color:var(--text); background:var(--panel2,#173248); cursor:pointer; }
+.live-calendar-day span { color:#60d9ed; font-size:10px; }
+.live-calendar-day.outside { opacity:.5; }
+.live-calendar-day.today { border-color:#60d9ed; }
+.live-calendar-day:hover { border-color:#60d9ed; }
+@media(max-width:1050px) { .live-body { grid-template-columns:minmax(0,1fr); } .live-calendar-rail { position:static; padding:0 16px 16px; } }
+@media(max-width:500px) { .live-calendar-day { min-height:45px; padding:4px; } .live-calendar-day span { font-size:9px; } }
