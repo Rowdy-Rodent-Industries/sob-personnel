@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src https://eszqaaonqtlqsohzscwx.supabase.co; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' https://fonts.googleapis.com https://unpkg.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.tile.openstreetmap.org; connect-src https://eszqaaonqtlqsohzscwx.supabase.co https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="description" content="SOB Personnel Management — live community personnel portal">
   <title>SOB | Republic Command</title>
-  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/style.css"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><link rel="stylesheet" href="assets/css/member-map.css">
   <link rel="stylesheet" href="assets/css/live-portal.css?v=1.4.9">
   <link rel="stylesheet" href="assets/css/live-records.css?v=1.4.8">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0" defer></script>
@@ -18,7 +18,7 @@
   <script src="assets/js/live-attendance.js?v=1.4.11" defer></script>
   <script src="assets/js/live-command.js?v=1.4.16" defer></script>
   <script src="assets/js/live-calendar.js" defer></script>
-  <script src="assets/js/live-portal.js?v=1.4.16" defer></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script><script src="assets/js/live-member-map.js?v=1" defer></script><script src="assets/js/live-portal.js?v=1.4.17" defer></script>
 </head>
 <body>
   <div class="live-shell">
@@ -28,6 +28,7 @@
         <h4>Community</h4>
         <button class="navitem active" id="nav-home" data-page="home">Home</button>
         <button class="navitem" id="nav-my-dossier" data-go="my-dossier">My Dossier</button>
+        <button class="navitem" id="nav-map" data-page="map">Member Map</button>
         <button class="navitem" id="nav-orbat" data-page="orbat">ORBAT</button>
         <button class="navitem" id="nav-personnel" data-page="personnel">Personnel</button>
         <button class="navitem" id="nav-leaderboard" data-page="leaderboard">Leaderboard</button>
