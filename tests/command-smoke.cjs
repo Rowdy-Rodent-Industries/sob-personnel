@@ -1,0 +1,29 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'../assets/js/live-command.js'),'utf8');
+const nodes=new Map(),events={},calls=[];
+const get=id=>{if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',textContent:'',value:'',hidden:true,open:false,addEventListener(){},setAttribute(){},showModal(){this.open=true;},close(){this.open=false;},querySelectorAll(){return [];}});return nodes.get(id);};
+const data={access:{administrator:false,brigade:false,leadership:false,scope_elements:['alpha']},
+ elements:[{id:'root',name:'Brigade',kind:'brigade'},{id:'arca',name:'Arca',kind:'company',parent_id:'root'},{id:'alpha',name:'Alpha',kind:'platoon',parent_id:'arca'}],
+ personnel:[{id:'p1',name:'<Member>',personnel_number:'1234',status:'Active',can_manage:true},{id:'p2',name:'Other',personnel_number:'5678',status:'Active',can_manage:false}],
+ shops:[{id:'S-1',name:'Admin'},{id:'S-3',name:'Training'}],teams:[{id:'t1',shop_id:'S-3',name:'Instructors'}],shop_members:[{shop_id:'S-3',personnel_id:'p1',team_id:'t1'}]};
+const window={};vm.runInNewContext(source,{window,Date,document:{getElementById:get,addEventListener(name,fn){events[name]=fn;}},Math});
+let navigated=null,opened=null,refreshed=0;
+const rpc=async(action,payload)=>{calls.push([action,payload]);if(action==='dashboard')return {occupied:2,capacity:4,active:2,loa:0,reserves:0,unbilleted:0,basic_complete:1,basic_total:2,pending_reports:1,recent:[{id:'op1',operation_date:'2026-12-18',required_verified:2,present:1,pending:1}],exam_ready:[{id:'p1',number:'1234',name:'<Member>',spec:'ARC'}]};if(action==='inbox'||action==='read_notification'||action==='read_all')return {unread:action==='inbox'?1:0,items:[{id:'n1',title:'<Notice>',body:'A result was recorded',created_at:'2026-12-18',target_type:'dossier',target_id:'p1',read_at:action==='inbox'?null:'2026-12-18'}]};return {saved:true};};
+const cmd=window.SOBLiveCommand({getSnapshot:()=>data,rpc,esc:v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x])),elementName:id=>id,refresh:async()=>refreshed++,go:(p,id)=>{navigated=[p,id];},openDossier:id=>{opened=id;}});
+const ready=()=>new Promise(r=>setImmediate(r));
+const click=(action,extra={})=>events.click({target:{closest:()=>({dataset:{commandAction:action,...extra}})}});
+(async()=>{
+ assert.equal(cmd.shopControls(data.shops[0]),'');assert.equal(cmd.membershipButton(data.personnel[0]),'');assert.equal(cmd.dashboardShell(),'');
+ data.access.leadership=true;
+ assert.match(cmd.shopControls(data.shops[0]),/Add team/);assert.match(cmd.membershipButton(data.personnel[0]),/S-Shops/);assert.equal(cmd.membershipButton(data.personnel[1]),'');
+ click('staff',{person:'p1'});assert.match(get('command-memberships').innerHTML,/data-shop-check="S-3" checked/);assert.match(get('command-memberships').innerHTML,/Instructors/);assert.match(get('command-dialog-body').innerHTML,/&lt;Member&gt;/);
+ get('command-dialog-body').querySelectorAll=()=>[{dataset:{shopCheck:'S-1'}},{dataset:{shopCheck:'S-3'}}];get('command-team-S-1').value='';get('command-team-S-3').value='t1';
+ events.submit({target:{id:'command-staff-form'},preventDefault(){}});await ready();assert.equal(calls.at(-1)[0],'save_memberships');assert.equal(calls.at(-1)[1].memberships.length,2);assert.equal(calls.at(-1)[1].previous_memberships.length,1);assert.equal(refreshed,1);
+ assert.match(cmd.dashboardShell(),/Company \/ HQ/);await cmd.loadDashboard();assert.match(get('command-dashboard-data').innerHTML,/50%/);assert.match(get('command-dashboard-data').innerHTML,/&lt;Member&gt;/);click('attendance',{target:'op1'});assert.deepEqual(navigated,['attendance','op1']);
+ await cmd.loadInbox();assert.match(get('notification-bell').textContent,/\(1\)/);
+ click('notifications');await ready();assert.match(get('command-dialog-body').innerHTML,/&lt;Notice&gt;/);click('read-one',{target:'n1'});await ready();assert.equal(opened,'p1');assert.equal(get('notification-bell').textContent,'Notifications');
+ cmd.reset();assert.equal(get('notification-bell').hidden,true);
+ console.log('PASS: scoped S-Shop actions, multi-membership payload, dashboard routing, escaped data, notification reads and session cleanup.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

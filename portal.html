@@ -16,6 +16,7 @@
   <script src="assets/js/role-views.js" defer></script>
   <script src="assets/js/live-records.js" defer></script>
   <script src="assets/js/live-attendance.js" defer></script>
+  <script src="assets/js/live-command.js" defer></script>
   <script src="assets/js/live-portal.js" defer></script>
 </head>
 <body>
@@ -42,7 +43,7 @@
     <main class="live-main">
       <header class="topbar">
         <div class="row"><span class="crumb">COMMAND / <b id="live-page-name">Access</b></span></div>
-        <div class="account"><span class="small muted" id="live-identity"></span><a class="btn" href="./">Account</a><button class="btn" id="live-sign-out" type="button">Sign out</button></div>
+        <div class="account"><button class="btn" id="notification-bell" type="button" data-command-action="notifications" hidden>Notifications</button><span class="small muted" id="live-identity"></span><a class="btn" href="./">Account</a><button class="btn" id="live-sign-out" type="button">Sign out</button></div>
       </header>
       <div class="content" id="live-content" aria-live="polite"><div class="panel"><h1>Checking access</h1><p class="muted">Connecting to Supabase…</p></div></div>
     </main>
@@ -54,6 +55,10 @@
   <dialog id="role-dialog" class="personnel-dialog">
     <div class="panelheader"><h2 id="role-dialog-title">Personnel</h2><button type="button" class="btn" data-role-action="close">Close</button></div>
     <div id="role-dialog-body"></div>
+  </dialog>
+  <dialog id="command-dialog" class="personnel-dialog">
+    <div class="panelheader"><h2 id="command-dialog-title">Command</h2><button class="btn" type="button" data-command-action="close">Close</button></div>
+    <div id="command-dialog-body"></div>
   </dialog>
 </body>
 </html>
