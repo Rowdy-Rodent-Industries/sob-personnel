@@ -1,7 +1,7 @@
 'use strict';
 
 // Supplemental live views. Every privileged action is checked again by the RPC.
-window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh}) {
+window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress}) {
   const $=id=>document.getElementById(id);
   const snapshot=()=>getSnapshot();
   const opts=(items,selected='')=>items.map(i=>'<option value="'+esc(i.id)+'"'+(i.id===selected?' selected':'')+'>'+esc(i.name)+'</option>').join('');
@@ -20,11 +20,15 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh}) {
     const p=snapshot().personnel.find(x=>x.id===id);if(!p)return;
     const request=open(p.name+' · Dossier');
     try{
-      const d=await rpc('dossier',{id});if(request!==epoch)return;
+      const d=await rpc('dossier',{id});const pathway=progress?await progress(id):null;if(request!==epoch)return;
       const rows=(arr,fn)=>list(arr,x=>'<div class="history-row">'+fn(x)+'</div>');
       const title=x=>'<strong>'+esc(x.name)+'</strong><span>'+esc(x.date||'')+'</span>';
       body().innerHTML='<p class="muted">'+esc(p.personnel_number)+' · '+esc(p.rank)+' · '+esc(p.status)+'</p>'+
-        panel('Qualifications',rows(d.training,title))+panel('Awards',rows(d.awards,title))+
+        panel('Qualifications',rows(d.training,title))+panel('Awards',rows(d.awards,title)+(pathway?.service_stars||[]).map(x=>'<p class="record-chip">'+esc(x)+'</p>').join(''))+
+        (pathway?.spec?panel('Specialization progression · '+pathway.spec,
+          (pathway.requirements||[]).map(x=>'<div class="live-seat">'+esc(x.name)+'<span>'+ (x.passed?'Passed':'Pending')+'</span></div>').join('')+
+          '<div class="live-seat">'+(pathway.spec==='Warden'?'Billeted into Warden':'Billeted into a squad')+'<span>'+(pathway.billeted?'Complete':'Pending')+'</span></div>'+
+          (pathway.assessments||[]).map(x=>'<div class="live-seat">'+esc(x.name)+'<span>'+(x.passed?'Passed':'Pending')+'</span></div>').join('')):'')+
         panel('FTX / Exams',rows(d.assessments,x=>title(x)+'<p>'+esc(x.result)+(x.notes?' · '+esc(x.notes):'')+'</p>'))+
         (d.history?.length?panel('Service history',rows(d.history,x=>'<strong>'+esc(x.event)+'</strong><span>'+esc(x.date)+'</span>'+(x.notes?'<p>'+esc(x.notes)+'</p>':''))):'');
     }catch(e){fail(e,request);}

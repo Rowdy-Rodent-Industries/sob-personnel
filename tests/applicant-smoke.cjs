@@ -1,0 +1,31 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const src=fs.readFileSync(path.join(__dirname,'../assets/js/applicant.js'),'utf8');
+const calls=[],handlers={},nodes=new Map();
+const get=id=>{if(!nodes.has(id))nodes.set(id,{id,innerHTML:'',textContent:'',elements:[],addEventListener(ev,fn){handlers[ev]=fn;}});return nodes.get(id);};
+const training=[['Basic Training 1','Basic Training'],['Basic Training 2','Basic Training'],['Medical','Core'],['Demolitions','Core'],['Detachment','Detachment'],['RTO','Core'],['Pilot Training Phase 1','Detachment'],['Pilot Training Phase 2','Detachment']].map(([name,category])=>({name,category,spec:'Warden'}));
+const window={sessionStorage:{},SOB_SUPABASE_CONFIG:{url:'test',publishableKey:'test'},supabase:{createClient(){return {auth:{onAuthStateChange(){},async getUser(){return {data:{user:{identities:[{provider:'discord'}]}}};}},async rpc(name,args){calls.push(args);if(args.p_action==='intake')return {data:{state:'Applicant',companies:[{id:'kilo',name:'Kilo',weekday:5,time:'18:00:00',timezone:'America/New_York'}],training,catalog:training}};return {data:{saved:true}};}};}}};
+vm.runInNewContext(src,{window,document:{getElementById:get},Intl,Date});
+const ready=()=>new Promise(r=>setImmediate(r));
+const field=(name,value)=>({name,value});
+const check=name=>({name,type:'checkbox',checked:true});
+async function submit(elements){get('apply-form').elements=elements;await handlers.submit({target:{id:'apply-form'},preventDefault(){}});}
+(async()=>{
+ await ready();
+ assert.match(get('application-content').innerHTML,/New member/);
+ handlers.click({target:{closest:()=>({dataset:{kind:'New'}})}});
+ assert.match(get('application-content').innerHTML,/Intended specialization/);
+ await submit([field('name','Test Recruit'),field('number','0009'),field('company','kilo'),field('spec','Warden')]);
+ assert.equal(calls.at(-1).p_action,'check');assert.equal(calls.at(-1).p_data.number,'0009');
+ assert.match(get('application-content').innerHTML,/Eligibility/);
+ await submit([check('age'),check('exclusive'),check('available')]);
+ assert.match(get('application-content').innerHTML,/Pilot Training Phase 2/);
+ assert.match(get('application-content').innerHTML,/Billeted into Warden/);
+ assert.doesNotMatch(get('application-content').innerHTML,/Pass the FTX/);
+ await submit([check('progression')]);
+ assert.match(get('application-content').innerHTML,/three operations/);
+ await submit([check('orientation')]);await submit([check('discord')]);await submit([field('source','Friends'),field('referral','Test Friend')]);
+ assert.equal(calls.at(-1).p_action,'submit');assert.equal(calls.at(-1).p_data.discord,true);assert.equal(calls.at(-1).p_data.source,'Friends');
+ assert.match(get('application-content').innerHTML,/Application pending/);
+ console.log('PASS: verified applicant, six steps, four-digit ID, Warden path, eligibility, consent and submit.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

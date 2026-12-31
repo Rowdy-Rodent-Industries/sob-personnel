@@ -1,0 +1,35 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const source=fs.readFileSync(path.join(__dirname,'../assets/js/live-records.js'),'utf8');
+const nodes=new Map(),events={},calls=[];
+const get=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',querySelectorAll(){return []},querySelector(){return {textContent:''}}});return nodes.get(id);};
+const content={innerHTML:'',querySelectorAll(){return []},scrollIntoView(){}};
+const snapshot={personnel:[{id:'a',name:'Alice',personnel_number:'0001',rank:'Recruit',billet_slot_id:'a1'},{id:'b',name:'Bob',personnel_number:'0002',rank:'Recruit',billet_slot_id:'a1'},{id:'c',name:'Outside',personnel_number:'0003',rank:'Recruit'}],elements:[{id:'brigade',kind:'brigade',name:'SOB'},{id:'c1',parent_id:'brigade',kind:'company',name:'Arca'},{id:'sq',parent_id:'c1',kind:'squad',name:'Squad'}],billet_slots:[{id:'a1',element_id:'sq'}]};
+const window={confirm:()=>true};
+vm.runInNewContext(source,{window,document:{getElementById:get,addEventListener(e,f){events[e]=f;}},Intl,Date});
+const catalogs=[{id:'basic',name:'Basic Training 1',category:'Basic'},{id:'medical',name:'Medical',category:'Core'}];
+const mod=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc:x=>String(x??'').replaceAll('<','&lt;'),elementName:x=>x||'',refresh:async()=>{},call:async(module,action,payload)=>{
+ calls.push({module,action,payload});
+ if(action==='queue')return {command:true,applications:[{id:'req',name:'Alice',number:'0001',kind:'New',state:'Pending',confirmed:true}]};
+ if(action==='list')return {allowed:['a','b'],catalog:catalogs,earned:[],history:[{id:'h1',personnel_id:'a',catalog_id:'basic',name:'Basic Training 1',result:'Passed',date:'2026-01-01',notes:'History note'}]};
+ return {saved:true};
+}});
+const ready=()=>new Promise(r=>setImmediate(r));
+(async()=>{
+ await mod.open('training');
+ assert.match(content.innerHTML,/Log completion/);assert.match(content.innerHTML,/Alice/);assert.doesNotMatch(content.innerHTML,/Outside/);
+ events.change({target:{dataset:{person:'a'},checked:true}});events.change({target:{dataset:{person:'b'},checked:true}});
+ get('rec-catalog').value='basic';get('rec-result').value='Passed';get('rec-date').value='2026-01-01';get('rec-notes').value='Batch note';
+ events.submit({target:{id:'record-form'},preventDefault(){}});await ready();
+ const record=calls.find(x=>x.action==='record');assert.equal(record.payload.personnel_ids.join(','),'a,b');assert.equal(record.payload.notes,'Batch note');
+ await mod.open('assessment');assert.match(content.innerHTML,/Record result/);
+ events.input({target:{id:'rec-history-search',value:'missing'}});assert.match(get('rec-history').innerHTML,/No matching records/);
+ await mod.open('awards');assert.match(content.innerHTML,/Issue \/ edit/);
+ events.click({target:{closest:()=>({dataset:{recAction:'award-person',id:'a'}})}});
+ assert.match(content.innerHTML,/name="award"/);
+ await mod.open('recruitment');assert.match(content.innerHTML,/Applications/);assert.match(content.innerHTML,/confirmed eligibility/);
+ get('confirm-req').checked=true;
+ events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'req'}})}});await ready();
+ assert.equal(calls.at(-1).action,'accept');assert.equal(calls.at(-1).payload.walkthrough,true);
+ console.log('PASS: live batch record selection, notes, scoped personnel, history search, award checkboxes and recruiter acceptance.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

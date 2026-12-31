@@ -62,7 +62,8 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   b=await boot({session:{},user,url:redirect+'?code=one-time-code'});
   assert.equal(b.get('auth-status').textContent,'Discord authentication and portal access verified.');
   assert.equal(b.get('auth-access').textContent,'Applicant');
-  assert.equal(b.get('live-portal-link').hidden,true);
+  assert.equal(b.get('live-portal-link').hidden,false);
+  assert.equal(b.get('live-portal-link').href,'apply.html');
   assert.ok(b.calls.some(x=>x[0]==='rpc'&&x[1]==='sob_get_access_context'));
   assert.equal(b.get('auth-user').hidden,false);
   assert.equal(b.get('auth-name').textContent,user.user_metadata.name);
@@ -78,7 +79,8 @@ async function boot({session=null,user=null,sessionError=null,oauthError=null,ve
   b=await boot({session:{},user,context:{state:'Member',roles:[{name:'Member',id:'member',scope_element_id:null}]}});
   assert.equal(b.get('live-portal-link').hidden,false);
   b=await boot({session:{},user,context:{state:'Returning',roles:[]}});
-  assert.equal(b.get('live-portal-link').hidden,true);
+  assert.equal(b.get('live-portal-link').hidden,false);
+  assert.equal(b.get('live-portal-link').href,'apply.html');
   b=await boot({session:{},user,contextError:{message:'missing migration'}});
   assert.equal(b.get('auth-access').textContent,'Access not verified');
   assert.equal(b.get('auth-status').dataset.kind,'');

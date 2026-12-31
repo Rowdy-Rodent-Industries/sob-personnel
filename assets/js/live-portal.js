@@ -8,9 +8,11 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, roleViews, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
+  let client, editor, roleViews, records, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
+  const modules=['training','assessment','awards','recruitment'];
+  const allowedModule=p=>p==='training'?isAdmin()||snapshot?.access?.trainer===true:p==='recruitment'?isAdmin()||snapshot?.access?.recruiter===true||snapshot?.access?.brigade===true:isLeader();
   const canManage=p=>isAdmin()||p?.can_manage===true;
   const archived = p => ['Discharged','Retired'].includes(p.status);
   const current = p => !archived(p);
@@ -144,15 +146,18 @@
   function render() {
     if(!snapshot) return;
     navigation.hidden=false;
-    if(page==='dashboard'&&!isLeader())page='home';
-    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',shops:'S-Shops',dashboard:'Leadership dashboard'})[page];
-    for(const key of ['home','orbat','personnel','leaderboard','shops','dashboard'])$('nav-'+key).classList.toggle('active',key===page);
+    if((page==='dashboard'&&!isLeader())||(modules.includes(page)&&!allowedModule(page)))page='home';
+    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',shops:'S-Shops',dashboard:'Leadership dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment'})[page];
+    for(const key of ['home','orbat','personnel','leaderboard','shops','dashboard',...modules])$('nav-'+key).classList.toggle('active',key===page);
     $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
+    for(const key of modules)$('nav-'+key).hidden=!allowedModule(key);
+    if(modules.includes(page)){records?.open(page);return;}
+    records?.close();
     content.innerHTML=({home,orbat,personnel,leaderboard,shops,dashboard})[page]();
   }
   function unavailable(msg) {
     generation++;
-    editor?.close();roleViews?.close();
+    editor?.close();roleViews?.close();records?.close();
     snapshot=null;
     $('live-identity').textContent='';
     navigation.hidden=true;
@@ -193,7 +198,7 @@
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
     if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
-    if(snapshot&&(['home','orbat','personnel','leaderboard','shops'].includes(selected)||(selected==='dashboard'&&isLeader()))){page=selected;render();}
+    if(snapshot&&(['home','orbat','personnel','leaderboard','shops'].includes(selected)||(selected==='dashboard'&&isLeader())||(modules.includes(selected)&&allowedModule(selected)))){page=selected;render();}
   });
   document.addEventListener('input',e=>{
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
@@ -205,7 +210,7 @@
   });
   $('live-sign-out').addEventListener('click',async()=>{
     if(!client){window.location.href='./';return;}
-    generation++;editor?.close();roleViews?.close();snapshot=null;navigation.hidden=true;
+    generation++;editor?.close();roleViews?.close();records?.close();snapshot=null;navigation.hidden=true;
     $('live-identity').textContent='';
     content.innerHTML=panel('Signing out','<p>Clearing the local session…</p>');
     try {const result=await client.auth.signOut({scope:'local'});if(result.error)throw result.error;window.location.href='./';}
@@ -221,6 +226,9 @@
     rpc:async(action,data)=>{const result=await client.rpc('sob_manage_personnel',{p_action:action,p_data:data});
       if(result.error){const code=result.error.code;throw Error(code==='42883'||code==='PGRST202'?'Personnel management migration 004 is not installed.':code==='23505'?'Name, number, account or billet is already in use.':code==='42501'?'Administrator access required.':result.error.message||'Database request failed.');}return result.data;},
     onSaved:async()=>{page='personnel';await load();}});
-  if(window.SOBRoleViews)roleViews=window.SOBRoleViews({getSnapshot:()=>snapshot,esc,elementName,rpc:async(action,data)=>{const result=await client.rpc('sob_role_portal',{p_action:action,p_data:data});if(result.error)throw Error(result.error.message||'Request denied.');return result.data;},refresh:load});
+  if(window.SOBRoleViews)roleViews=window.SOBRoleViews({getSnapshot:()=>snapshot,esc,elementName,rpc:async(action,data)=>{const result=await client.rpc('sob_role_portal',{p_action:action,p_data:data});if(result.error)throw Error(result.error.message||'Request denied.');return result.data;},refresh:load,progress:async id=>{const res=await client.rpc('sob_records',{p_action:'progress',p_data:{id}});return res.error?null:res.data;}});
+  if(window.SOBLiveRecords)records=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc,elementName,
+    call:async(module,action,data)=>{const result=await client.rpc(module==='recruitment'?'sob_recruitment':'sob_records',{p_action:action,p_data:data});
+      if(result.error)throw Error(result.error.code==='23505'?'That record is already reserved or exists.':result.error.message||'Database request failed.');return result.data;},refresh:load});
   load();
 })();

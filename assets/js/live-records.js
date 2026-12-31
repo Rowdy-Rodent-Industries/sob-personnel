@@ -1,0 +1,118 @@
+'use strict';
+
+// Live modules for recruitment and records; all writes are server-authorized.
+window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
+ const $=id=>document.getElementById(id);
+ let mode=null,data=null,epoch=0,busy=false,selected=new Set(),correcting=null,awardPerson='',memberTerm='',historyTerm='',group='',subgroup='';
+ const label=(name,html)=>'<label>'+esc(name)+html+'</label>';
+ const opts=(items,value='')=>items.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===value?' selected':'')+'>'+esc(x.name)+'</option>').join('');
+ const select=(id,items,value='')=>'<select id="'+id+'">'+opts(items,value)+'</select>';
+ const panel=(title,body)=>'<section class="panel"><div class="panelheader"><h2>'+esc(title)+'</h2></div>'+body+'</section>';
+ const date=()=>{const t=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(p=>[p.type,p.value]));return t.year+'-'+t.month+'-'+t.day;};
+ const person=id=>getSnapshot()?.personnel.find(p=>p.id===id);
+ const personName=id=>person(id)?.name||'Former personnel';
+ const slot=p=>getSnapshot()?.billet_slots.find(s=>s.id===p.billet_slot_id);
+ const element=id=>getSnapshot()?.elements.find(e=>e.id===id);
+ function inElement(id,ancestor){const visited=new Set();for(let e=element(id);e&&!visited.has(e.id);e=element(e.parent_id)){if(e.id===ancestor)return true;visited.add(e.id);}return false;}
+ const groupItems=()=>[{id:'',name:'All groups'},{id:'unbilleted',name:'Unbilleted / reserves'},...getSnapshot().elements.filter(e=>element(e.parent_id)?.kind==='brigade')];
+ function subgroupItems(){return [{id:'',name:'All elements'},...getSnapshot().elements.filter(e=>group&&inElement(e.id,group)).map(e=>({id:e.id,name:elementName(e.id)}))];}
+ function personnel(){return getSnapshot().personnel.filter(p=>data.allowed.includes(p.id));}
+ function filtered(){const term=memberTerm.trim().toLowerCase();return personnel().filter(p=>{const el=slot(p)?.element_id;return (!group||(group==='unbilleted'?!el:inElement(el,group)))&&(!subgroup||inElement(el,subgroup))&&[p.personnel_number,p.name,p.rank,elementName(el)].join(' ').toLowerCase().includes(term);});}
+ function filterControls(){return '<div class="record-filters">'+label('Company / HQ',select('rec-group',groupItems(),group))+label('Element',select('rec-subgroup',subgroupItems(),subgroup))+label('Find personnel','<input id="rec-person-search" type="search" value="'+esc(memberTerm)+'" placeholder="Name or number">')+'</div>';}
+ const title=()=>({training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment'})[mode];
+ function close(){epoch++;mode=null;data=null;busy=false;selected.clear();correcting=null;}
+ const displayError=e=>{const err=$('records-message');if(err)err.textContent=e.message||'Request failed.';};
+ async function open(next){
+   close();mode=next;const request=++epoch;
+   awardPerson='';memberTerm='';historyTerm='';group='';subgroup='';
+   content.innerHTML='<div class="pagehead"><h1>'+esc(title())+'</h1></div><div class="panel">Loading records…</div>';
+   try{data=await call(mode==='recruitment'?'recruitment':'records',mode==='recruitment'?'queue':'list',{mode});if(request!==epoch)return;render();}
+   catch(e){if(request===epoch)content.innerHTML=panel(title(),'<p class="live-error">'+esc(e.message||'Module unavailable.')+'</p>');}
+ }
+ async function reload(){const request=epoch;data=await call(mode==='recruitment'?'recruitment':'records',mode==='recruitment'?'queue':'list',{mode});if(request!==epoch)return;render();}
+ function recordsPicker(){return '<p class="small muted">'+selected.size+' selected</p><div class="record-check-grid">'+(filtered().map(p=>'<label class="record-check"><input type="checkbox" data-person="'+esc(p.id)+'"'+(selected.has(p.id)?' checked':'')+'>'+esc(p.personnel_number+' · '+p.name)+'</label>').join('')||'<p class="muted">No matching personnel.</p>')+'</div>';}
+ function historyRows(){
+   const t=historyTerm.toLowerCase().trim();
+   const rows=data.history.filter(h=>[personName(h.personnel_id),person(h.personnel_id)?.personnel_number,h.name,h.result,h.notes].join(' ').toLowerCase().includes(t));
+   return '<table class="record-table"><thead><tr><th>Personnel</th><th>'+title()+'</th><th>Result</th><th>Date</th><th>Notes</th>'+(mode==='awards'?'':'<th>Manage</th>')+'</tr></thead><tbody>'+ (rows.map(h=>'<tr><td>'+esc(personName(h.personnel_id))+'</td><td>'+esc(h.name)+'</td><td>'+esc(h.result)+'</td><td>'+esc(h.date)+'</td><td>'+esc(h.notes||'—')+'</td>'+(mode==='awards'?'':'<td><button class="btn" data-rec-action="correct" data-id="'+esc(h.id)+'">Edit</button></td>')+'</tr>').join('')||'<tr><td colspan="6">No matching records.</td></tr>')+'</tbody></table>';
+ }
+ function history(){return panel(title()+' history',label('Search history','<input id="rec-history-search" type="search" placeholder="Search names, results or notes" value="'+esc(historyTerm)+'">')+'<div id="rec-history">'+historyRows()+'</div>');}
+ function earnedMatrix(){
+   const names=data.catalog;
+   return panel('Personnel qualifications',filterControls()+'<div id="rec-matrix">'+matrixRows(names)+'</div>');
+ }
+ function matrixRows(names){
+   return '<div class="record-person-grid">'+(filtered().map(p=>'<article class="record-person"><strong>'+esc(p.name)+'</strong><p class="small muted">'+esc(p.personnel_number)+'</p>'+
+    (names.filter(c=>data.earned.some(q=>q.personnel_id===p.id&&q.id===c.id)).map(c=>'<span class="record-chip">'+esc(c.name)+'</span>').join('')||'<p class="muted small">No recorded qualifications.</p>')+'</article>').join('')||'<p class="muted">No matching personnel.</p>')+'</div>';
+ }
+ function recordForm(){
+   const h=correcting?data.history.find(x=>x.id===correcting):null;
+   return panel(h?'Correct recorded result':mode==='training'?'Log completion':'Record result','<form id="record-form"><div class="personnel-fields">'+
+     label(mode==='training'?'Training':'FTX / Exam',h?'<strong>'+esc(h.name)+'</strong>':select('rec-catalog',data.catalog.map(x=>({id:x.id,name:x.category+' · '+x.name})),data.catalog[0]?.id))+
+     label('Result',select('rec-result',['Passed','Failed','Incomplete'].map(x=>({id:x,name:x})),h?.result||'Passed'))+
+     label('Date','<input id="rec-date" required type="date" value="'+esc(h?.date||date())+'" max="'+date()+'">')+
+     label('Notes','<textarea id="rec-notes" rows="3" maxlength="2000">'+esc(h?.notes||'')+'</textarea>')+'</div>'+
+     (h?'<p>Correcting: '+esc(personName(h.personnel_id))+' · '+esc(h.name)+'</p>':filterControls()+'<div id="rec-picker">'+recordsPicker()+'</div>')+
+     '<div class="actions"><button class="btn primary" type="submit">'+(h?'Save correction':'Save results')+'</button>'+(h?'<button class="btn" type="button" data-rec-action="cancel-correct">Cancel</button>':'')+'</div></form>');
+ }
+ function awardRows(){
+   const categories=[...new Set(data.catalog.filter(x=>!x.service_months).map(x=>x.category))];
+   return '<div class="record-award-grid">'+(filtered().map(p=>'<article class="record-person"><div class="panelheader"><div><strong>'+esc(p.name)+'</strong><p class="small muted">'+esc(p.personnel_number)+'</p></div><button type="button" class="btn" data-rec-action="award-person" data-id="'+esc(p.id)+'">Issue / edit</button></div><div class="award-categories">'+categories.map(cat=>'<section><h4>'+esc(cat)+'</h4>'+ (data.catalog.filter(x=>x.category===cat&&data.earned.some(q=>q.personnel_id===p.id&&q.id===x.id)).map(x=>'<p>'+esc(x.name)+'</p>').join('')||'<p class="muted small">—</p>')+'</section>') .join('')+'<section><h4>Service Stars</h4>'+((data.service_stars||[]).filter(x=>x.personnel_id===p.id).map(x=>'<p>'+esc(x.name)+'</p>').join('')||'<p class="muted small">—</p>')+'</section></div></article>').join('')||'<p>No matching personnel.</p>')+'</div>';
+ }
+ function awardForm(){
+   if(!awardPerson)return '';
+   const categories=[...new Set(data.catalog.filter(x=>!x.service_months).map(x=>x.category))];
+   return panel('Issue / edit awards · '+personName(awardPerson),'<form id="award-form"><div class="award-categories">'+categories.map(cat=>'<fieldset><legend>'+esc(cat)+'</legend>'+data.catalog.filter(x=>x.category===cat&&!x.service_months).map(x=>'<label class="record-check"><input type="checkbox" name="award" value="'+esc(x.id)+'"'+(data.earned.some(q=>q.personnel_id===awardPerson&&q.id===x.id)?' checked':'')+'>'+esc(x.name)+'</label>').join('')+'</fieldset>').join('')+'</div><p class="muted small">Service stars are calculated automatically in the dossier.</p>'+label('Citation / notes','<textarea id="rec-notes" maxlength="2000" rows="3"></textarea>')+'<div class="actions"><button class="btn primary" type="submit">Save awards</button><button class="btn" type="button" data-rec-action="cancel-award">Cancel</button></div></form>');
+ }
+ function recruitment(){
+   return (data.command?panel('Recruitment settings','<form id="recruit-config"><div class="toolbar">'+label('Knowledge base URL','<input id="recruit-kb" type="url" required value="'+esc(data.knowledge_base||'')+'" placeholder="https://…">')+'<button class="btn primary" type="submit">Save link</button></div></form>'):'')+
+    panel('Applications',data.applications.map(a=>'<article class="record-person"><div class="panelheader"><strong>'+esc(a.name)+' · '+esc(a.number)+'</strong><span class="live-status">'+esc(a.state==='Denied'?'Closed':a.state)+'</span></div><p>'+esc(a.kind)+(a.company?' · '+esc(a.company):'')+(a.spec?' · '+esc(a.spec):'')+'</p>'+
+      (a.source?'<p>Source: '+esc(a.source)+(a.referral?' · '+esc(a.referral):'')+'</p>':'')+(a.details?'<p>'+esc(a.details)+'</p>':'')+
+      (a.kind==='New'?'<p class="small muted">'+(a.confirmed?'All applicant acknowledgements recorded.':'Acknowledgements incomplete.')+'</p>':'')+
+      (a.state==='Pending'?'<div class="actions">'+(a.kind==='New'?'<label class="record-check"><input type="checkbox" id="confirm-'+esc(a.id)+'">I confirmed eligibility and completed the Discord walkthrough.</label>':'')+'<button class="btn primary" data-rec-action="accept" data-id="'+esc(a.id)+'">Accept</button><button class="btn" data-rec-action="deny" data-id="'+esc(a.id)+'">Decline</button></div>':'')+'</article>').join('')||'<p class="muted">No submitted applications.</p>');
+ }
+ function render(){
+   content.innerHTML='<div class="pagehead"><h1>'+esc(title())+'</h1><button class="btn" data-rec-action="reload">Refresh</button></div><p role="status" id="records-message" class="live-error"></p>'+
+     (mode==='recruitment'?recruitment():mode==='awards'?awardForm()+panel('Personnel awards',filterControls()+'<div id="rec-award-rows">'+awardRows()+'</div>')+history():recordForm()+earnedMatrix()+history());
+   // Only one set of filter inputs per page: use the record-form filters for batch entry.
+   const filters=content.querySelectorAll('.record-filters');
+   if(filters.length>1)filters[1].remove();
+ }
+ function updateFilter(){
+   if($('rec-picker'))$('rec-picker').innerHTML=recordsPicker();
+   if($('rec-matrix'))$('rec-matrix').innerHTML=matrixRows(data.catalog);
+   if($('rec-award-rows'))$('rec-award-rows').innerHTML=awardRows();
+ }
+ async function write(action,payload){
+   if(busy||!mode)return;busy=true;const request=epoch;const err=$('records-message');if(err)err.textContent='Saving…';
+   for(const b of content.querySelectorAll('button'))b.disabled=true;
+   try{const r=await call(mode==='recruitment'?'recruitment':'records',action,{mode,...payload});if(request!==epoch)return;if(!r?.saved)throw Error('Save not confirmed.');
+     correcting=null;selected.clear();awardPerson='';
+     if(mode==='recruitment'){await refresh();}else{await reload();if($('records-message'))$('records-message').textContent='Saved successfully.';}
+   }catch(e){if(request===epoch){displayError(e);for(const b of content.querySelectorAll('button'))b.disabled=false;}}finally{if(request===epoch)busy=false;}
+ }
+ document.addEventListener('input',e=>{if(!mode||!data)return;if(e.target.id==='rec-person-search'){memberTerm=e.target.value;updateFilter();}if(e.target.id==='rec-history-search'){historyTerm=e.target.value;$('rec-history').innerHTML=historyRows();}});
+ document.addEventListener('change',e=>{if(!mode||!data)return;
+   if(e.target.dataset.person){e.target.checked?selected.add(e.target.dataset.person):selected.delete(e.target.dataset.person);if($('rec-picker'))$('rec-picker').querySelector('p').textContent=selected.size+' selected';}
+   if(e.target.id==='rec-group'){group=e.target.value;subgroup='';$('rec-subgroup').innerHTML=opts(subgroupItems());updateFilter();}
+   if(e.target.id==='rec-subgroup'){subgroup=e.target.value;updateFilter();}
+ });
+ document.addEventListener('click',e=>{if(!mode||!data||busy)return;const b=e.target.closest('[data-rec-action]');if(!b)return;
+   const a=b.dataset.recAction,id=b.dataset.id;
+   if(a==='reload'){reload().catch(displayError);return;}
+   if(a==='correct'){correcting=id;render();content.scrollIntoView({block:'start'});return;}
+   if(a==='cancel-correct'){correcting=null;render();return;}
+   if(a==='award-person'){awardPerson=id;render();content.scrollIntoView({block:'start'});return;}
+   if(a==='cancel-award'){awardPerson='';render();return;}
+   if(a==='accept'||a==='deny'){const app=data.applications.find(x=>x.id===id);if(a==='accept'&&app?.kind==='New'&&!$('confirm-'+id)?.checked){displayError(Error('Confirm recruiter walkthrough and eligibility first.'));return;}
+     if(window.confirm((a==='accept'?'Accept':'Decline')+' this application?'))write(a,{id,walkthrough:!!$('confirm-'+id)?.checked});}
+ });
+ document.addEventListener('submit',e=>{if(!mode||!data)return;
+   if(e.target.id==='record-form'){e.preventDefault();if(!correcting&&!selected.size){displayError(Error('Select at least one person.'));return;}
+     const old=correcting?data.history.find(x=>x.id===correcting):null;
+     write(correcting?'correct':'record',{catalog_id:old?.catalog_id||$('rec-catalog').value,result_id:correcting,personnel_ids:[...selected],result:$('rec-result').value,date:$('rec-date').value,notes:$('rec-notes').value});}
+   if(e.target.id==='award-form'){e.preventDefault();write('awards_save',{id:awardPerson,awards:[...e.target.querySelectorAll('input[name="award"]:checked')].map(x=>x.value),previous_awards:data.earned.filter(q=>q.personnel_id===awardPerson&&data.catalog.some(c=>c.id===q.id&&!c.service_months)).map(q=>q.id),notes:$('rec-notes').value});}
+   if(e.target.id==='recruit-config'){e.preventDefault();write('config',{knowledge_base:$('recruit-kb').value});}
+ });
+ return {open,close};
+};
