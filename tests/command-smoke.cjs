@@ -22,8 +22,8 @@ const click=(action,extra={})=>events.click({target:{closest:()=>({dataset:{comm
  get('command-dialog-body').querySelectorAll=()=>[{dataset:{shopCheck:'S-1'}},{dataset:{shopCheck:'S-3'}}];get('command-team-S-1').value='';get('command-team-S-3').value='t1';
  events.submit({target:{id:'command-staff-form'},preventDefault(){}});await ready();assert.equal(calls.at(-1)[0],'save_memberships');assert.equal(calls.at(-1)[1].memberships.length,2);assert.equal(calls.at(-1)[1].previous_memberships.length,1);assert.equal(refreshed,1);
  assert.match(cmd.dashboardShell(),/Company \/ HQ/);await cmd.loadDashboard();assert.match(get('command-dashboard-data').innerHTML,/50%/);assert.match(get('command-dashboard-data').innerHTML,/&lt;Member&gt;/);click('attendance',{target:'op1'});assert.deepEqual(navigated,['attendance','op1']);
- await cmd.loadInbox();assert.match(get('notification-bell').textContent,/\(1\)/);
- click('notifications');await ready();assert.match(get('command-dialog-body').innerHTML,/&lt;Notice&gt;/);click('read-one',{target:'n1'});await ready();assert.equal(opened,'p1');assert.equal(get('notification-bell').textContent,'Notifications');
+ await cmd.loadInbox();assert.match(get('notification-bell').innerHTML,/<svg/);assert.match(get('notification-bell').innerHTML,/live-bell-count">1</);
+ click('notifications');await ready();assert.match(get('command-dialog-body').innerHTML,/&lt;Notice&gt;/);click('read-one',{target:'n1'});await ready();assert.equal(opened,'p1');assert.match(get('notification-bell').innerHTML,/<svg/);assert.doesNotMatch(get('notification-bell').innerHTML,/live-bell-count/);
  cmd.reset();assert.equal(get('notification-bell').hidden,true);
  console.log('PASS: scoped S-Shop actions, multi-membership payload, dashboard routing, escaped data, notification reads and session cleanup.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
