@@ -10,6 +10,9 @@
  const input=(key,label,attrs='')=>field(key,label,'<input name="'+key+'" value="'+esc(values[key])+'" '+attrs+'>');
  const select=(key,label,items)=>field(key,label,'<select name="'+key+'" required>'+options(items,values[key])+'</select>');
  const check=(key,label)=>'<label class="record-check"><input type="checkbox" name="'+key+'" '+(values[key]?'checked':'')+' required>'+esc(label)+'</label>';
+ const dayOrder={5:0,6:1,0:2};
+ const companies=()=>[...data.companies].sort((a,b)=>(dayOrder[a.weekday]??3)-(dayOrder[b.weekday]??3));
+ const dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
  const list=arr=>'<ul>'+arr.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>';
  const rpc=async(action,payload={})=>{const r=await client.rpc('sob_recruitment',{p_action:action,p_data:payload});if(r.error)throw Error(r.error.code==='23505'?'Name, number or account already reserved.':r.error.message);return r.data;};
  function localOp(c){
@@ -27,24 +30,24 @@
    return 'Check operation calendar';
  }
  function start(){
-   if(data.application?.state==='Pending'){content.innerHTML='<h2>Application pending</h2><p>Your request has been submitted. A recruiter or command will review it. You do not need to apply again.</p><a href="./" class="btn">Return to account</a>';return;}
+   if(data.application?.state==='Pending'){const app=data.application;content.innerHTML='<h2>Application pending</h2><p>Your request has been submitted. '+(app.kind==='Returning'?'Command must verify your identity before linking or restoring your dossier.':'A recruiter will review it.')+' You do not need to apply again.</p>'+(app.kind==='Returning'&&app.reference?'<p>Request reference: <strong>'+esc(app.reference)+'</strong></p><p>Share this reference with command through your known Discord account when asked.</p>':'')+'<a href="./" class="btn">Return to account</a>';return;}
    content.innerHTML='<h2>Choose your application</h2>'+(data.application?.state==='Denied'?'<p>Your previous request was closed. Contact command if you have questions.</p>':'')+
-    '<div class="actions"><button class="btn primary" data-kind="New">New member</button><button class="btn" data-kind="Returning">Returning member</button></div>';
+    '<p>Already have a personnel dossier, even if you left the unit? Choose Existing / returning member.</p><div class="actions">'+(data.state==='Returning'?'':'<button class="btn primary" data-kind="New">Apply as a new member</button>')+'<button class="btn" data-kind="Returning">Existing / returning member</button></div>';
  }
  function progression(){
-   const t=data.training.filter(x=>x.spec===values.spec);
+   const t=data.training.filter(x=>x.spec===values.spec&&String(x.name).trim().toUpperCase()!=='VCT');
    const w=values.spec==='Warden';
    const basic=t.filter(x=>x.category==='Basic Training').map(x=>x.name);
    const core=t.filter(x=>!basic.includes(x.name)&&!(w?x.name.startsWith('Pilot Training'):x.category==='Specialization')).map(x=>x.name);
    const specialty=t.filter(x=>w?x.name.startsWith('Pilot Training'):x.category==='Specialization').map(x=>x.name);
-   return '<ol class="progression-list"><li><strong>Complete Basic Training 1 and 2</strong>'+list(basic)+'</li><li><strong>'+ (w?'Complete support training':'Complete all core training')+'</strong>'+list(core)+'</li><li><strong>'+(w?'Complete pilot training':'Complete specialization training and VCT')+'</strong>'+list(specialty)+'</li><li><strong>'+(w?'Billeted into Warden':'Billeted into a squad')+'</strong></li>'+(w?'':'<li><strong>Pass the FTX with your squad</strong></li><li><strong>Pass the passing exam</strong></li>')+'</ol>'+check('progression','I understand the '+values.spec+' progression requirements.');
+   return '<ol class="progression-list"><li><strong>Complete Basic Training 1 and 2</strong>'+list(basic)+'</li><li><strong>'+ (w?'Complete support training':'Complete all core training')+'</strong>'+list(core)+'</li><li><strong>'+(w?'Complete pilot training':'Complete specialization training')+'</strong>'+list(specialty)+'</li><li><strong>'+(w?'Billeted into Warden':'Billeted into a squad')+'</strong></li>'+(w?'':'<li><strong>Pass the FTX with your squad</strong></li><li><strong>Pass the passing exam</strong></li>')+'</ol>'+check('progression','I understand the '+values.spec+' progression requirements.');
  }
  function render(){
    if(!kind){start();return;}
    let body='',title='',max=kind==='Returning'?1:6;
-   if(kind==='Returning'){title='Returning member';body=input('name','Previous name','required maxlength="40"')+input('number','Previous four-digit number','required pattern="[0-9]{4}" maxlength="4" inputmode="numeric"')+field('details','Reason for returning','<textarea name="details" required maxlength="2000" rows="4">'+esc(values.details)+'</textarea>');}
-   else if(step===1){title='Personnel information';body=input('name','Name','required maxlength="40"')+input('number','Desired four-digit number','required pattern="[0-9]{4}" maxlength="4" inputmode="numeric"')+select('company','Intended operation day',data.companies.map(c=>({id:c.id,name:c.name+' · '+['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][c.weekday]})))+select('spec','Intended specialization',['ARC','RC','JT','Warden'].map(x=>({id:x,name:x})));}
-   else if(step===2){title='Eligibility';body='<h3>Operation times in your timezone</h3>'+list(data.companies.map(c=>c.name+' — '+localOp(c)))+check('age','I am at least 16 years old.')+check('exclusive','I am not sharing my billeted day with another unit.')+check('available','I can attend at least one of the listed operation slots when available.');}
+   if(kind==='Returning'){title='Existing / returning member';body='<p>Enter the name and number from your existing dossier. Command will verify your identity before connecting your account.</p>'+input('name','Personnel name','required maxlength="40"')+input('number','Existing four-digit number','required pattern="[0-9]{4}" maxlength="4" inputmode="numeric"')+field('details','Request details (existing member or returning to the unit)','<textarea name="details" required maxlength="2000" rows="4">'+esc(values.details)+'</textarea>');}
+   else if(step===1){title='Personnel information';body=input('name','Name','required maxlength="40"')+input('number','Desired four-digit number','required pattern="[0-9]{4}" maxlength="4" inputmode="numeric"')+select('company','Intended operation day',companies().map(c=>({id:c.id,name:dayNames[c.weekday]+' · '+c.name})))+select('spec','Intended specialization',['ARC','RC','JT','Warden'].map(x=>({id:x,name:x})));}
+   else if(step===2){title='Eligibility';body='<h3>Operation times in your timezone</h3>'+list(companies().map(c=>c.name+' — '+localOp(c)))+check('age','I am at least 16 years old.')+check('exclusive','I am not sharing my billeted day with another unit.')+check('available','I can attend at least one of the listed operation slots when available.');}
    else if(step===3){title=values.spec+' progression';body='<p>You enter as an unbilleted Recruit. Complete the following after enlistment.</p>'+progression();}
    else if(step===4){title='Unit orientation';const link=String(data.knowledge_base||'');body='<h3>Weekly sign-up requirement</h3><p>React to at least three operations every month through Discord Raid-Helper. Declining or marking absent counts. There is no attendance quota. Reservists are exempt; unbilleted members are not.</p><p>First missed month: check-in. Second: warning. Third: removal review. A compliant month resets strikes.</p><h3>Training available</h3>'+list(data.catalog.map(x=>x.name))+'<h3>Knowledge base</h3><p>Review the constitution, kit guide, and unit policies with your recruiter.</p>'+(/^https:\/\/[^\s]+$/.test(link)?'<a class="btn" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Open knowledge base</a>':'<p class="muted">Ask your recruiter for the current knowledge base link.</p>')+check('orientation','I have reviewed the sign-up requirements, training and knowledge base.');}
    else if(step===5){title='Discord walkthrough';body='<p>Follow along with your recruiter through operation sign-ups, announcements, training channels, unit communication and relevant Discord roles.</p>'+check('discord','My recruiter has walked me through the Discord server.');}
@@ -53,12 +56,12 @@
  }
  function capture(){for(const el of $('apply-form')?.elements||[])if(el.name)values[el.name]=el.type==='checkbox'?el.checked:el.value;}
  content.addEventListener('click',e=>{const b=e.target.closest('[data-kind],[data-back]');if(!b||busy)return;
-   if(b.dataset.kind){if((b.dataset.kind==='Returning')!==(data.state==='Returning')){content.innerHTML='<h2>Account does not match this application type</h2><p>'+(data.state==='Returning'?'Your verified Discord account is linked to a former dossier. Choose Returning member.':'A returning request requires your verified Discord account to match a former dossier. Contact command if your account is not linked.')+'</p><button type="button" class="btn" data-back>Back</button>';return;}kind=b.dataset.kind;step=1;render();}
+   if(b.dataset.kind){if(data.state==='Returning'&&b.dataset.kind!=='Returning'){content.innerHTML='<h2>Account does not match this application type</h2><p>'+'Your verified Discord account is linked to a former dossier. Choose Returning member.'+'</p><button type="button" class="btn" data-back>Back</button>';return;}kind=b.dataset.kind;step=1;render();}
    else{capture();if(step>1)step--;else kind=null;render();}
  });
  content.addEventListener('submit',async e=>{if(e.target.id!=='apply-form')return;e.preventDefault();if(busy)return;capture();busy=true;const request=epoch;const err=$('application-error');err.textContent='Checking…';
-   try{if(step===1)await rpc('check',values);if(request!==epoch)return;
-     if(kind==='Returning'||step===6){await rpc('submit',values);if(request!==epoch)return;data.application={state:'Pending'};kind=null;start();}
+   try{if(step===1)await rpc('check',{...values,kind});if(request!==epoch)return;
+     if(kind==='Returning'||step===6){const saved=await rpc('submit',{...values,kind});if(request!==epoch)return;data.application={state:'Pending',kind,reference:saved.reference};kind=null;start();}
      else{step++;render();}
    }catch(e){if(request===epoch)err.textContent=e.message||'Unable to submit.';}finally{busy=false;}
  });
