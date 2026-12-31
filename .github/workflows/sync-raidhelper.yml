@@ -25,5 +25,7 @@ jobs:
           RAID_HELPER_GUILD_ID: ${{ vars.RAID_HELPER_GUILD_ID }}
           RAID_HELPER_API_KEY: ${{ secrets.RAID_HELPER_API_KEY }}
           RAID_HELPER_API_ORIGIN: ${{ vars.RAID_HELPER_API_ORIGIN }}
+          RAID_HELPER_OPERATION_TEMPLATES: ${{ vars.RAID_HELPER_OPERATION_TEMPLATES }}
+          RAID_HELPER_DISCOVERY_MODE: ${{ vars.RAID_HELPER_DISCOVERY_MODE }}
           RAID_HELPER_STATUS_MAP: ${{ vars.RAID_HELPER_STATUS_MAP }}
         run: node integration/sync-raidhelper.mjs
