@@ -54,6 +54,43 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  b.go('dashboard');assert.match(b.get('live-content').innerHTML,/0001/);assert.doesNotMatch(b.get('live-content').innerHTML,/4444/);
  b.go('personnel');assert.match(b.get('live-content').innerHTML,/4444/);
  assert.equal((b.get('live-content').innerHTML.match(/data-action="edit-person"/g)||[]).length,1);
+ // Directory combines assignment and billet without altering organization or rank ordering.
+ const labels={...snapshot,elements:[...snapshot.elements,
+  {id:'grey',parent_id:'sob',name:'Grey Company',kind:'company'},
+  {id:'sierra',parent_id:'grey',name:'Sierra Platoon',kind:'platoon'},
+  {id:'sierraHQ',parent_id:'sierra',name:'Platoon HQ',kind:'headquarters'},
+  {id:'sierraSquad',parent_id:'sierra',name:'Squad 1',kind:'squad'},
+  {id:'greyWarden',parent_id:'grey',name:'Warden',kind:'warden'},
+  {id:'greyHQ',parent_id:'grey',name:'Company HQ',kind:'headquarters'},
+  {id:'brigadeHQ',parent_id:'sob',name:'Brigade HQ',kind:'headquarters'},
+  {id:'det',parent_id:'sierra',name:'Recon',kind:'detachment'}],
+  billet_slots:[...snapshot.billet_slots,
+  {id:'pc',element_id:'sierraHQ',title:'Platoon CO'},
+  {id:'sq',element_id:'sierraSquad',title:'Squad Lead'},
+  {id:'sq2',element_id:'sierraSquad',title:'2IC'},
+  {id:'w',element_id:'greyWarden',title:'Section Lead'},
+  {id:'cc',element_id:'greyHQ',title:'Company CO'},
+  {id:'bc',element_id:'brigadeHQ',title:'Brigade Commander'},
+  {id:'detlead',element_id:'det',title:'Lead'}],
+  personnel:[...snapshot.personnel,...[
+  ['pc','Major'],['sq','Sergeant'],['sq2','Corporal'],['w','Sergeant'],
+  ['cc','Captain'],['bc','Brigade Commander'],['detlead','Trooper']
+  ].map(([id,rank],i)=>({id,name:'Test '+id,rank,status:'Active',personnel_number:'10'+i,operation_count:12,billet_slot_id:id})),
+  {id:'reserve',name:'Reserve Test',rank:'Trooper',status:'Reserve'},
+  {id:'unbilleted',name:'New Test',rank:'Recruit',status:'Active'}]};
+ b=await boot({data:labels});b.go('personnel');
+ const directory=b.get('live-content').innerHTML;
+ assert.doesNotMatch(directory,/<th>Billet<\/th>/);
+ for(const expected of ['Alpha Platoon CO','Sierra Platoon CO','Sierra Squad 1 Lead','Sierra Squad 1 2IC','Grey Warden Section Lead','Grey Company CO','Brigade Commander','Sierra Recon Lead','Reserves','Unbilleted']){
+  assert.ok(directory.includes('>'+expected+'</td>'),expected);
+ }
+ assert.match(directory,/Test bc[\s\S]*Test pc[\s\S]*Test cc/);
+ assert.match(directory,/>12<\/td>/);
+ b.events.input({target:{id:'live-search',value:'Sierra Squad 1 Lead'}});
+ assert.match(b.get('live-personnel-results').innerHTML,/Test sq<\/strong>/);
+ assert.doesNotMatch(b.get('live-personnel-results').innerHTML,/Test sq2/);
+ b.events.input({target:{id:'live-search',value:'Grey Company'}});
+ assert.match(b.get('live-personnel-results').innerHTML,/Test pc/);
  b=await boot({error:{message:'denied'}});
  assert.equal(b.get('live-navigation').hidden,true);
  assert.match(b.get('live-content').innerHTML,/No live data was loaded/);
