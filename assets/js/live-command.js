@@ -70,18 +70,27 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   function membershipFields(){
     const p=snap().personnel.find(p=>p.id===currentPerson);
     if(!p||!permitted(p)){prior=[];return '<p class="muted">Choose a member to edit assignments.</p>';}
-    prior=(snap().shop_members||[]).filter(m=>m.personnel_id===currentPerson).map(m=>({shop_id:m.shop_id,team_id:m.team_id||null,title:m.title||null})).sort((a,b)=>a.shop_id.localeCompare(b.shop_id));
-    return '<p class="small muted">Select the member’s S-Shops, optional team and display title for each. Titles do not grant permissions.</p>'+
-      (snap().shops||[]).map(s=>{
-        const existing=prior.find(m=>m.shop_id===s.id),selected=!!existing||currentShop===s.id;
-        return '<div class="command-membership"><label class="command-check"><input type="checkbox" data-shop-check="'+esc(s.id)+'"'+(selected?' checked':'')+'>'+esc(s.id+' · '+s.name)+'</label>'+
-          label('Team',select('command-team-'+s.id,[{id:'',name:'Department staff / no team'},...(snap().teams||[]).filter(t=>t.shop_id===s.id)],existing?.team_id||''))+label('Title (optional)','<input id="command-title-'+esc(s.id)+'" maxlength="60" placeholder="Lead, Coder, Instructor…" value="'+esc(existing?.title||'')+'">')+'</div>';
+    prior=(snap().shop_members||[]).filter(m=>m.personnel_id===currentPerson).map(m=>({shop_id:m.shop_id,team_id:m.team_id||null,title:m.title||null}));
+    let index=0;
+    const row=(shop,team,name,existing)=>{
+      const key='command-assignment-'+(++index),titleId=key+'-title';
+      return '<div class="command-assignment"><label class="command-check"><input type="checkbox" data-shop-assignment="'+esc(shop.id)+'" data-team="'+esc(team||'')+'" data-title-id="'+titleId+'"'+(existing?' checked':'')+'>'+esc(name)+'</label>'+
+        '<label class="command-assignment-title"><span class="small muted">Title (optional)</span><input id="'+titleId+'" maxlength="60" placeholder="Lead, Coder, Instructor…" value="'+esc(existing?.title||'')+'"'+(existing?'':' disabled')+'></label></div>';
+    };
+    return '<p class="small muted">Choose any number of teams within each S-Shop. Each assignment has its own optional title. Titles do not grant permissions.</p>'+
+      (snap().shops||[]).map(shop=>{
+        const existing=prior.filter(m=>m.shop_id===shop.id),teams=(snap().teams||[]).filter(t=>t.shop_id===shop.id);
+        const staff=existing.filter(m=>!m.team_id).sort((a,b)=>(a.title||'').localeCompare(b.title||''));
+        return '<details class="command-shop-assignments"'+(existing.length||currentShop===shop.id?' open':'')+'><summary>'+esc(shop.id+' · '+shop.name)+'</summary>'+
+          teams.map(t=>row(shop,t.id,t.name,existing.find(m=>m.team_id===t.id))).join('')+
+          staff.map(m=>row(shop,null,'Department staff / no team',m)).join('')+
+          row(shop,null,staff.length?'Additional department staff title':'Department staff / no team',null)+'</details>';
       }).join('')+'<button class="btn primary" type="submit">Save assignments</button>';
   }
   function staffEditor(personId='',shopId=''){
     if(!shopManager())return;
     show('S-Shop assignments','<form id="command-staff-form">'+picker.markup('command-person')+'<div id="command-memberships"></div></form>'+message);
-    mode='save_memberships';currentPerson=staffOptions().some(p=>p.id===personId)?personId:'';currentShop=shopId;$('command-memberships').innerHTML=membershipFields();
+    mode='save_team_memberships';currentPerson=staffOptions().some(p=>p.id===personId)?personId:'';currentShop=shopId;$('command-memberships').innerHTML=membershipFields();
     picker.bind('command-person',{items:staffOptions,initial:currentPerson,canInteract:()=>!busy,onSelect:p=>{currentPerson=p.id;$('command-memberships').innerHTML=membershipFields();},onClear:()=>{currentPerson='';$('command-memberships').innerHTML=membershipFields();}});
   }
   async function save(action,data){
@@ -254,11 +263,12 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(e.target.id==='command-callsign-form'){e.preventDefault();const id=$('command-callsign-element').value;if(!callsignAllowed.includes(id)||!belongs(id,$('command-callsign-company').value)){notice('Select an authorized company and element.');return;}const old=element(id)?.callsign||'';save('set_callsign',{element_id:id,callsign:$('command-callsign-value').value,previous_callsign:old});}
     if(e.target.id==='command-team-form'){e.preventDefault();save(mode,{shop_id:currentShop,team_id:currentTeam,name:$('command-team-name').value});}
     if(e.target.id==='command-staff-form'){e.preventDefault();if(!currentPerson||!staffOptions().some(p=>p.id===currentPerson))return;
-      const memberships=Array.from(body().querySelectorAll('[data-shop-check]:checked')).map(c=>({shop_id:c.dataset.shopCheck,team_id:$('command-team-'+c.dataset.shopCheck).value||null,title:$('command-title-'+c.dataset.shopCheck).value.trim()||null}));
-      save('save_memberships',{personnel_id:currentPerson,memberships,previous_memberships:prior});}
+      const memberships=Array.from(body().querySelectorAll('[data-shop-assignment]:checked')).map(c=>({shop_id:c.dataset.shopAssignment,team_id:c.dataset.team||null,title:$(c.dataset.titleId).value.trim()||null}));
+      save('save_team_memberships',{personnel_id:currentPerson,memberships,previous_memberships:prior});}
   });
   document.addEventListener('input',e=>{if(e.target.id==='command-audit-search'){auditTerm=e.target.value;}});
   document.addEventListener('change',e=>{
+    if(e.target.dataset?.shopAssignment&&$(e.target.dataset.titleId))$(e.target.dataset.titleId).disabled=!e.target.checked;
     if(e.target.id==='command-callsign-company'){$('command-callsign-element').innerHTML=opts(callsignOptions(e.target.value));$('command-callsign-element').value='';fillCallsign();}
     if(e.target.id==='command-callsign-element')fillCallsign();
     if(e.target.id==='command-audit-search')auditEditor(0);

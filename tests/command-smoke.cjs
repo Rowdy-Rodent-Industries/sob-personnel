@@ -30,10 +30,14 @@ const choosePicker=(id,pid)=>get(id+'-suggestions').onclick({target:{closest:()=
  data.access.s_shop_lead=false;
  data.access.leadership=true;
  assert.match(cmd.shopControls(data.shops[0]),/Add team/);assert.match(cmd.membershipButton(data.personnel[0]),/S-Shops/);assert.equal(cmd.membershipButton(data.personnel[1]),'');
- click('staff',{person:'p1'});assert.match(get('command-memberships').innerHTML,/data-shop-check="S-3" checked/);assert.match(get('command-memberships').innerHTML,/Instructors/);assert.match(get('command-memberships').innerHTML,/&lt;Lead&gt;/);assert.match(get('command-person-search').value,/<Member>/);
+ click('staff',{person:'p1'});assert.match(get('command-memberships').innerHTML,/data-shop-assignment="S-3" data-team="t1" data-title-id="command-assignment-2-title" checked/);assert.match(get('command-memberships').innerHTML,/Instructors/);assert.match(get('command-memberships').innerHTML,/&lt;Lead&gt;/);assert.match(get('command-person-search').value,/<Member>/);
  assert.match(searchPicker('command-person','Other'),/No matching personnel/);assert.equal(get('command-person').value,'');assert.match(searchPicker('command-person','1234'),/&lt;Member&gt;/);choosePicker('command-person','p1');
- get('command-dialog-body').querySelectorAll=()=>[{dataset:{shopCheck:'S-1'}},{dataset:{shopCheck:'S-3'}}];get('command-team-S-1').value='';get('command-team-S-3').value='t1';get('command-title-S-1').value='Coder';get('command-title-S-3').value='Lead';
- events.submit({target:{id:'command-staff-form'},preventDefault(){}});await ready();assert.equal(calls.at(-1)[0],'save_memberships');assert.equal(calls.at(-1)[1].memberships.length,2);assert.equal(calls.at(-1)[1].previous_memberships.length,1);assert.equal(calls.at(-1)[1].previous_memberships[0].title,'<Lead>');assert.equal(calls.at(-1)[1].memberships[0].title,'Coder');assert.equal(calls.at(-1)[1].memberships[1].title,'Lead');assert.equal(refreshed,1);
+ assert.match(get('command-memberships').innerHTML,/Evaluators/);
+ const teamCheck={dataset:{shopAssignment:'S-3',team:'t2',titleId:'command-assignment-3-title'},checked:true};
+ events.change({target:teamCheck});assert.equal(get('command-assignment-3-title').disabled,false);
+ get('command-dialog-body').querySelectorAll=()=>[{dataset:{shopAssignment:'S-1',team:'',titleId:'command-assignment-1-title'}},{dataset:{shopAssignment:'S-3',team:'t1',titleId:'command-assignment-2-title'}},teamCheck];
+ get('command-assignment-1-title').value='Coder';get('command-assignment-2-title').value='Lead';get('command-assignment-3-title').value='Evaluator';
+ events.submit({target:{id:'command-staff-form'},preventDefault(){}});await ready();assert.equal(calls.at(-1)[0],'save_team_memberships');assert.equal(calls.at(-1)[1].memberships.length,3);assert.equal(calls.at(-1)[1].previous_memberships.length,1);assert.equal(calls.at(-1)[1].previous_memberships[0].title,'<Lead>');assert.equal(calls.at(-1)[1].memberships[0].title,'Coder');assert.equal(calls.at(-1)[1].memberships[1].title,'Lead');assert.equal(calls.at(-1)[1].memberships[2].title,'Evaluator');assert.equal(calls.at(-1)[1].memberships[1].shop_id,calls.at(-1)[1].memberships[2].shop_id);assert.equal(calls.at(-1)[1].memberships[2].team_id,'t2');assert.equal(refreshed,1);
  assert.match(cmd.teamControls(data.shops[1],data.teams[0]),/aria-label="Move Instructors up" title="Move Instructors up" disabled/);
  assert.match(cmd.teamControls(data.shops[1],data.teams[1]),/aria-label="Move Evaluators down" title="Move Evaluators down" disabled/);
  let count=calls.length;click('move-team',{shop:'S-3',team:'t1',direction:'up'});await ready();assert.equal(calls.length,count);
@@ -50,6 +54,6 @@ const choosePicker=(id,pid)=>get(id+'-suggestions').onclick({target:{closest:()=
  await cmd.loadInbox();assert.match(get('notification-bell').innerHTML,/<svg/);assert.match(get('notification-bell').innerHTML,/live-bell-count">1</);
  click('notifications');await ready();assert.match(get('command-dialog-body').innerHTML,/&lt;Notice&gt;/);click('read-one',{target:'n1'});await ready();assert.equal(opened,'p1');assert.match(get('notification-bell').innerHTML,/<svg/);assert.doesNotMatch(get('notification-bell').innerHTML,/live-bell-count/);
  cmd.reset();assert.equal(get('notification-bell').hidden,true);
- console.log('PASS: scoped S-Shop actions, team ordering and confirmed removal, multi-membership payload, dashboard routing, escaped data, notification reads and session cleanup.');
+ console.log('PASS: scoped S-Shop actions, team ordering and confirmed removal, multiple teams in one S-Shop and separate titles, dashboard routing, escaped data, notification reads and session cleanup.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 
