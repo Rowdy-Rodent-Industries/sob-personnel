@@ -6,11 +6,12 @@ const source=fs.readFileSync(path.join(root,'assets/js/live-portal.js'),'utf8');
 const portal=fs.readFileSync(path.join(root,'portal.html'),'utf8');
 const ready=()=>new Promise(resolve=>setImmediate(resolve));
 const snapshot={access:{administrator:true,leadership:false,scope_roots:[],scope_elements:[]},elements:[{id:'sob',name:'SOB',kind:'brigade'},{id:'arca',parent_id:'sob',name:'Arca',kind:'company'},{id:'warden',parent_id:'arca',name:'Warden',kind:'warden'},{id:'zulu',parent_id:'arca',name:'Zulu',kind:'platoon'},{id:'alpha',parent_id:'arca',name:'Alpha',kind:'platoon',callsign:'Alor'},{id:'hq',parent_id:'arca',name:'Company HQ',kind:'headquarters'},{id:'sq1',parent_id:'alpha',name:'Squad 1',kind:'squad'}],billet_slots:[{id:'s1',element_id:'alpha',title:'CO',seat_number:1},{id:'s2',element_id:'alpha',title:'XO',seat_number:1},{id:'a2',element_id:'sq1',title:'2IC',seat_number:1},{id:'t2',element_id:'sq1',title:'Trooper',seat_number:2},{id:'t1',element_id:'sq1',title:'Trooper',seat_number:1},{id:'sl',element_id:'sq1',title:'Squad Lead',seat_number:1}],personnel:[{id:'p1',name:'<test>',personnel_number:'0001',rank:'Recruit',status:'Active',billet_slot_id:'s1'},{id:'p2',name:'Retired Test',personnel_number:'0002',rank:'Trooper',status:'Retired'}],read_at:'2026-12-30T12:00:00Z'};
-async function boot({user={identities:[{provider:'discord'}]},data=snapshot,error=null,pending=null}={}){
+async function boot({user={identities:[{provider:'discord'}]},data=snapshot,error=null,pending=null,commandFactory=null}={}){
  const nodes=new Map(),events={},calls=[];
  const get=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,innerHTML:'',textContent:'',classList:{toggle(){}},addEventListener(event,fn){this[event]=fn;}});return nodes.get(id);};
  let onAuth;
  const window={location:{href:'portal.html'},sessionStorage:{},SOB_SUPABASE_CONFIG:{url:'test',publishableKey:'test'},supabase:{createClient(){return {auth:{getUser:async()=>({data:{user}}),onAuthStateChange(fn){onAuth=fn;},signOut:async()=>({error:null})},rpc:async name=>{calls.push(name);return pending?await pending:{data,error};}};}}};
+ if(commandFactory)window.SOBLiveCommand=commandFactory;
  vm.runInNewContext(source,{window,document:{getElementById:get,addEventListener(e,fn){events[e]=fn;}},Date});
  await ready();
  return {get,events,calls,window,signOutEvent:()=>onAuth('SIGNED_OUT'),go:page=>events.click({target:{closest:()=>({dataset:{page}})}})};
@@ -58,10 +59,10 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  b.go('leaderboard');assert.match(b.get('live-content').innerHTML,/No operation statistics recorded/);
  b.go('shops');assert.match(b.get('live-content').innerHTML,/S-Shops/);
  // Sort by Head, Lead, then member name inside each group; preserve the saved team order and multi-team assignments.
- const shopData={...member,shops:[{id:'S-4',name:'Development'}],
+ const shopData={...member,shops:[{id:'S-3',name:'Training'},{id:'S-4',name:'Development'}],
   teams:[{id:'textures',shop_id:'S-4',name:'Textures',sort_order:1},{id:'coding',shop_id:'S-4',name:'Coding',sort_order:2}],
   personnel:[...member.personnel,...[
-   ['a','Aaron'],['b','Bella'],['c','Charlie'],['d','Dana'],['x','Xavier'],['y','Yvonne'],['z','Zelda'],['l','Liam'],['e','Evan']
+   ['a','Aaron'],['b','Bella'],['c','Charlie'],['d','Dana'],['x','Xavier'],['y','Yvonne'],['z','Zelda'],['l','Liam'],['e','Evan'],['f','Fiona']
   ].map(([id,name])=>({id,name,rank:'Trooper',status:'Active'}))],
   shop_members:[
    {personnel_id:'b',shop_id:'S-4',team_id:'textures',title:'Texturer'},
@@ -73,10 +74,20 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
    {personnel_id:'c',shop_id:'S-4',team_id:'coding',title:'<Lead Coder>'},
    {personnel_id:'d',shop_id:'S-4',team_id:'coding',title:null},
    {personnel_id:'e',shop_id:'S-4',team_id:null,title:'Staff'},
-   {personnel_id:'l',shop_id:'S-4',team_id:null,title:'Department Head'}
+   {personnel_id:'l',shop_id:'S-4',team_id:null,title:'Department Head'},
+   {personnel_id:'f',shop_id:'S-3',team_id:null,title:'Training Lead'}
   ]};
  b=await boot({data:shopData});b.go('shops');
- const shopHtml=b.get('live-content').innerHTML;
+ const shopOverview=b.get('live-content').innerHTML;
+ assert.match(shopOverview,/Overview<\/button>[\s\S]*S-3<\/button>[\s\S]*S-4<\/button>/);
+ assert.match(shopOverview,/S-4 · Development[\s\S]*9 members · 2 teams[\s\S]*Department leadership[\s\S]*Liam[\s\S]*Textures[\s\S]*Zelda[\s\S]*Xavier[\s\S]*Yvonne[\s\S]*Coding[\s\S]*Charlie/);
+ assert.match(shopOverview,/S-3 · Training[\s\S]*1 member · 0 teams[\s\S]*Fiona/);
+ assert.doesNotMatch(shopOverview,/Aaron|Bella|Dana|Evan|Edit membership|Add team/);
+ const switchShop=id=>b.events.click({target:{closest:()=>({dataset:{action:'shop-switch',id}})}});
+ switchShop('S-4');
+ const shopHtml=b.get('shop-content').innerHTML;
+ assert.match(b.get('shop-tabs').innerHTML,/class="orbat-tab selected" aria-pressed="true" data-action="shop-switch" data-id="S-4"/);
+ assert.doesNotMatch(shopHtml,/Fiona|S-3 · Training|View shop roster/);
  assert.match(shopHtml,/Department staff \/ no team[\s\S]*Liam[\s\S]*Department Head[\s\S]*Evan[\s\S]*<h3>Textures<\/h3>[\s\S]*Zelda[\s\S]*Xavier[\s\S]*Yvonne[\s\S]*Aaron[\s\S]*Bella[\s\S]*<h3>Coding<\/h3>[\s\S]*Charlie[\s\S]*Dana[\s\S]*Yvonne/);
  assert.equal((shopHtml.match(/>Yvonne /g)||[]).length,2);
  assert.match(shopHtml,/shop-title-head">Department Head<\/span>/);
@@ -85,6 +96,17 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  assert.match(shopHtml,/muted small">· Leadership training<\/span>/);
  assert.doesNotMatch(shopHtml,/<Lead Coder>/);
  assert.equal(b.get('nav-dashboard').hidden,true);
+ switchShop('S-3');assert.match(b.get('shop-content').innerHTML,/Fiona/);assert.doesNotMatch(b.get('shop-content').innerHTML,/Zelda|Textures/);
+ const trainingDetail=b.get('shop-content').innerHTML;
+ switchShop('unknown');assert.equal(b.get('shop-content').innerHTML,trainingDetail);
+ switchShop('');assert.match(b.get('shop-content').innerHTML,/shop-overview-card/);assert.doesNotMatch(b.get('shop-content').innerHTML,/Aaron|Bella|Dana|Evan/);
+ // Authorized editing controls appear only within the selected detail and the detail survives a data refresh.
+ let commandApi;
+ b=await boot({data:{...shopData,access:{...shopData.access,s_shop_lead:true}},commandFactory:api=>{commandApi=api;return {reset(){},loadInbox(){},shopControls:s=>'<button>Add team '+s.id+'</button>',teamControls:(s,t)=>'<button>Edit team '+t.id+'</button>',membershipButton:p=>'<button>Edit membership '+p.id+'</button>'};}});
+ b.go('shops');assert.doesNotMatch(b.get('live-content').innerHTML,/Add team|Edit team|Edit membership/);
+ switchShop('S-4');assert.match(b.get('shop-content').innerHTML,/Add team S-4/);assert.match(b.get('shop-content').innerHTML,/Edit team textures/);assert.match(b.get('shop-content').innerHTML,/Edit membership y/);assert.doesNotMatch(b.get('shop-content').innerHTML,/Fiona|Add team S-3/);
+ await commandApi.refresh();assert.match(b.get('live-content').innerHTML,/Add team S-4/);assert.doesNotMatch(b.get('live-content').innerHTML,/shop-overview-card/);
+ b.go('shops');assert.match(b.get('live-content').innerHTML,/shop-overview-card/);
 
  const billetLead={...member,access:{...member.access,attendance_leadership:true,attendance_scope_elements:['alpha']}};
  b=await boot({data:billetLead});assert.equal(b.get('nav-attendance').hidden,false);assert.equal(b.get('nav-dashboard').hidden,true);assert.equal(b.get('nav-roles').hidden,true);assert.equal(b.get('nav-training').hidden,true);
@@ -144,6 +166,6 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  b.signOutEvent();resolve({data:snapshot,error:null});await ready();
  assert.equal(b.get('live-navigation').hidden,true);
  assert.match(b.get('live-content').innerHTML,/session has ended/);
- console.log('PASS: live directory isolated from demo, RPC-only reads, tree, vacancy, escaped names, S-Shop title priority, saved team order, search, archive filter, denied access and sign-out race.');
+ console.log('PASS: live directory isolated from demo, RPC-only reads, tree, vacancy, escaped names, S-Shop overview, isolated detail, unique member count, title priority, saved team order, search, archive filter, denied access and sign-out race.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

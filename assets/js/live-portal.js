@@ -8,7 +8,7 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, roleViews, records, attendance, command, calendar, memberMap, disciplinary, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', orbatGroup='', generation = 0;
+  let client, editor, roleViews, records, attendance, command, calendar, memberMap, disciplinary, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', orbatGroup='', shopGroup='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const isAuditor=()=>isAdmin()||snapshot?.access?.audit_admin===true;
   const selfId=()=>snapshot?.access?.self;
@@ -238,28 +238,57 @@
     if (/\blead\b/i.test(title||'')) return 1;
     return 2;
   }
-  function shops() {
-    const people=new Map(snapshot.personnel.map(p=>[p.id,p]));
-    return pageHead('S-Shops','Teams and assigned members.')+'<p id="shop-message" class="live-error" role="status"></p><div class="live-org-grid">'+(snapshot.shops||[]).map(shop=>{
-      const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id&&people.has(m.personnel_id));
-      const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
-      const groupMembers=id=>members.filter(m=>(m.team_id||null)===id).sort((a,b)=>
-        shopTitlePriority(a.title)-shopTitlePriority(b.title)||
+  function shopRoster(shop,people) {
+    const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id&&people.has(m.personnel_id))
+      .sort((a,b)=>shopTitlePriority(a.title)-shopTitlePriority(b.title)||
         people.get(a.personnel_id).name.localeCompare(people.get(b.personnel_id).name,undefined,{sensitivity:'base'})||
-        String(a.title||'').localeCompare(String(b.title||''))||
-        a.personnel_id.localeCompare(b.personnel_id));
-      const group=(id,name,rows=groupMembers(id))=>'<div class="row between"><h3>'+esc(name)+'</h3>'+
-        (id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+
-        (rows.map(m=>{
-          const p=people.get(m.personnel_id),priority=shopTitlePriority(m.title);
-          const title=m.title?(priority<2?'<span class="shop-title '+(priority===0?'shop-title-head':'shop-title-lead')+'">'+esc(m.title)+'</span>':'<span class="muted small">· '+esc(m.title)+'</span>'):'';
-          return '<div class="live-seat"><span class="shop-member-name">'+esc(p.name)+(title?' '+title:'')+'</span>'+(command?.membershipButton(p,'Edit membership')||'')+'</div>';
-        }).join('')||'<p class="muted small">No assigned members.</p>');
-      const staff=groupMembers(null),staffGroup=group(null,'Department staff / no team',staff);
-      const teamGroups=teams.map(t=>group(t.id,t.name)).join('');
-      // Department staff sit above teams when assigned; keep an empty staff group at the end.
-      return panel(shop.id+' · '+shop.name,(staff.length?staffGroup+teamGroups:teamGroups+staffGroup)+(command?.shopControls(shop)||''));
-    }).join('')+'</div>';
+        String(a.title||'').localeCompare(String(b.title||''))||a.personnel_id.localeCompare(b.personnel_id));
+    const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
+    return {members,teams,people,staff:members.filter(m=>!m.team_id),
+      memberCount:new Set(members.map(m=>m.personnel_id)).size};
+  }
+  function shopTitle(m) {
+    if(!m.title)return '';
+    const priority=shopTitlePriority(m.title);
+    return priority<2?'<span class="shop-title '+(priority===0?'shop-title-head':'shop-title-lead')+'">'+esc(m.title)+'</span>':'<span class="muted small">· '+esc(m.title)+'</span>';
+  }
+  function shopMemberLabel(m,people) {
+    const title=shopTitle(m);
+    return '<span class="shop-member-name">'+esc(people.get(m.personnel_id).name)+(title?' '+title:'')+'</span>';
+  }
+  function shopOverviewCard(shop,roster) {
+    const leadership=(name,rows)=>{
+      const leads=rows.filter(m=>shopTitlePriority(m.title)<2);
+      return leads.length?'<span class="shop-overview-lead-group"><strong>'+esc(name)+'</strong>'+leads.map(m=>shopMemberLabel(m,roster.people)).join('')+'</span>':'';
+    };
+    const leads=leadership('Department leadership',roster.staff)+roster.teams.map(t=>leadership(t.name,roster.members.filter(m=>m.team_id===t.id))).join('');
+    return '<button type="button" class="shop-overview-card orbat-company-card" data-action="shop-switch" data-id="'+esc(shop.id)+'">'+
+      '<span class="shop-overview-heading"><strong>'+esc(shop.id+' · '+shop.name)+'</strong></span>'+
+      '<span class="shop-overview-counts">'+roster.memberCount+' '+(roster.memberCount===1?'member':'members')+' · '+roster.teams.length+' '+(roster.teams.length===1?'team':'teams')+'</span>'+
+      '<span class="shop-overview-leads">'+(leads||'<span class="small muted">No named heads or leads.</span>')+'</span>'+
+      '<span class="orbat-link">View shop roster →</span></button>';
+  }
+  function shopDetail(shop,roster) {
+    const group=(team,rows)=>'<section class="panel shop-roster-group"><div class="row between"><h3>'+esc(team?.name||'Department staff / no team')+'</h3>'+
+      (team?(command?.teamControls(shop,team)||''):'')+'</div>'+
+      (rows.map(m=>'<div class="live-seat">'+shopMemberLabel(m,roster.people)+(command?.membershipButton(roster.people.get(m.personnel_id),'Edit membership')||'')+'</div>').join('')||'<p class="muted small">No assigned members.</p>')+'</section>';
+    const staffGroup=group(null,roster.staff),teams='<div class="shop-roster-grid">'+roster.teams.map(t=>group(t,roster.members.filter(m=>m.team_id===t.id))).join('')+'</div>';
+    return '<div class="orbat-section-title shop-detail-heading"><h2>'+esc(shop.id+' · '+shop.name)+'</h2><span class="orbat-strength">'+roster.memberCount+' '+(roster.memberCount===1?'member':'members')+' · '+roster.teams.length+' '+(roster.teams.length===1?'team':'teams')+'</span></div>'+
+      (command?.shopControls(shop)||'')+(roster.staff.length?staffGroup+teams:teams+staffGroup);
+  }
+  function shopTabs() {
+    return [{id:'',name:'Overview'},...(snapshot.shops||[]).map(s=>({id:s.id,name:s.id}))].map(s=>
+      '<button type="button" class="orbat-tab'+(shopGroup===s.id?' selected':'')+'" aria-pressed="'+(shopGroup===s.id)+'" data-action="shop-switch" data-id="'+esc(s.id)+'">'+esc(s.name)+'</button>').join('');
+  }
+  function shopContents() {
+    const people=new Map(snapshot.personnel.map(p=>[p.id,p])),shops=snapshot.shops||[],selected=shops.find(s=>s.id===shopGroup);
+    return selected?shopDetail(selected,shopRoster(selected,people)):
+      '<div class="orbat-company-grid shop-overview-grid">'+(shops.map(s=>shopOverviewCard(s,shopRoster(s,people))).join('')||'<p class="muted">No S-Shops recorded.</p>')+'</div>';
+  }
+  function shops() {
+    if(shopGroup&&!(snapshot.shops||[]).some(s=>s.id===shopGroup))shopGroup='';
+    return pageHead('S-Shops','Department overview and team rosters.')+
+      '<div id="shop-tabs" class="orbat-tabs" aria-label="S-Shop view">'+shopTabs()+'</div><p id="shop-message" class="live-error" role="status"></p><div id="shop-content">'+shopContents()+'</div>';
   }
   function audit(){return pageHead('Audit dashboard','Paperwork completion and record review.')+(command?.auditDashboardShell()||'');}
   function dashboard() {
@@ -299,7 +328,7 @@
   function unavailable(msg) {
     generation++;
     disciplinary?.clear();calendar?.clear();command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();
-    snapshot=null;
+    snapshot=null;shopGroup='';
     $('live-identity').textContent='';
     navigation.hidden=true;
     $('live-page-name').textContent='Access';
@@ -338,12 +367,13 @@
     if(snapshot&&target.dataset.action==='add-person'&&isAdmin()){editor?.open();return;}
     if(snapshot&&target.dataset.action==='reserve-requests'){roleViews?.reserves();return;}
     if(snapshot&&page==='orbat'&&target.dataset.action==='orbat-switch'){const id=target.dataset.id;if(['','unassigned',...snapshot.elements.filter(e=>e.kind==='company').map(e=>e.id)].includes(id)){orbatGroup=id;$('orbat-tabs').innerHTML=orbatTabs();$('orbat-tree').innerHTML=orbatContents();$('orbat-tabs').querySelector?.('.selected')?.focus();}return;}
+    if(snapshot&&page==='shops'&&target.dataset.action==='shop-switch'){const id=target.dataset.id;if(id===''||(snapshot.shops||[]).some(s=>s.id===id)){shopGroup=id;$('shop-tabs').innerHTML=shopTabs();$('shop-content').innerHTML=shopContents();if($('shop-message'))$('shop-message').textContent='';$('shop-tabs').querySelector?.('.selected')?.focus();}return;}
     if(snapshot&&target.dataset.action==='roles'&&isAdmin()){roleViews?.roles();return;}
     if(snapshot&&(target.dataset.go==='my-dossier'||target.dataset.page==='my-dossier')){if(selfId())roleViews?.dossier(selfId());return;}
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
     if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
-    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(selected==='audit'&&isAuditor())||(selected==='disciplinary'&&disciplinary?.hasLeadership())||(modules.includes(selected)&&allowedModule(selected)))){if(selected==='map')roleViews?.close();page=selected;render();}
+    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(selected==='audit'&&isAuditor())||(selected==='disciplinary'&&disciplinary?.hasLeadership())||(modules.includes(selected)&&allowedModule(selected)))){if(selected==='map')roleViews?.close();if(selected==='shops')shopGroup='';page=selected;render();}
   });
   document.addEventListener('input',e=>{
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
@@ -387,7 +417,7 @@
     rpc:async(action,data)=>{const result=await client.rpc('sob_command_portal',{p_action:action,p_data:data});if(result.error)throw Error(result.error.message||'Command request denied.');return result.data;},
     openDossier:id=>{if(snapshot)roleViews?.dossier(id);},
     go:(next,operationId)=>{if(!snapshot)return;
-      if(['home','shops','attendance'].includes(next)||(modules.includes(next)&&allowedModule(next))){selectedOperation=operationId||null;page=next;render();}}
+      if(['home','shops','attendance'].includes(next)||(modules.includes(next)&&allowedModule(next))){selectedOperation=operationId||null;if(next==='shops')shopGroup='';page=next;render();}}
   });
   if(window.SOBLiveCalendar)calendar=window.SOBLiveCalendar({getSnapshot:()=>snapshot,esc,
     rpc:async()=>{const result=await client.rpc('sob_calendar_read');if(result.error)throw Error('Calendar request failed');return result.data;},
