@@ -116,8 +116,27 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
     return g.inherited?'Inherited from billet'+(g.billet?' · '+g.billet:''):'Manually assigned';
   }
   function grantList(term=''){
-    const q=term.trim().toLowerCase(), grants=allGrants().filter(g=>[g.name,roleName(g.role_id),g.scope_element_id?scopeName(g.scope_element_id):'Brigade-wide',grantSource(g),roleData.linked.find(p=>p.personnel_id===g.personnel_id)?.number].join(' ').toLowerCase().includes(q));
-    return list(grants,g=>'<div class="live-seat"><div><strong>'+esc(g.name||'Unlinked administrator')+'</strong><p class="small muted">'+grantDescription(g)+'</p><p class="small">'+esc(grantSource(g))+'</p></div>'+(g.inherited?'': '<button class="btn" data-role-action="revoke" data-grant="'+esc(g.id)+'">Revoke</button>')+'</div>');
+    const q=term.trim().toLowerCase(), groups=new Map();
+    const linked=new Map(roleData.linked.map(p=>[p.personnel_id,p]));
+    const personnel=new Map(snapshot().personnel.map(p=>[p.id,p]));
+    for(const g of allGrants()){
+      // Use the stable personnel ID, not display names. Unlinked grants cannot safely be combined.
+      const key=g.personnel_id?'member:'+g.personnel_id:'unlinked:'+g.id;
+      if(!groups.has(key)){
+        const member=linked.get(g.personnel_id),p=personnel.get(g.personnel_id);
+        groups.set(key,{key,name:member?.name||g.name||p?.name||'Unlinked administrator',number:member?.number||p?.personnel_number||'',grants:[]});
+      }
+      groups.get(key).grants.push(g);
+    }
+    const members=[...groups.values()].filter(m=>[m.name,m.number].join(' ').toLowerCase().includes(q)||
+      m.grants.some(g=>[m.name,m.number,roleName(g.role_id),g.scope_element_id?scopeName(g.scope_element_id):'Brigade-wide',grantSource(g)].join(' ').toLowerCase().includes(q)))
+      .sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base'})||a.number.localeCompare(b.number)||a.key.localeCompare(b.key));
+    return list(members,m=>'<section class="grant-member-group"><div class="grant-member-heading"><strong>'+esc(m.name)+'</strong>'+
+      (m.number?' <span class="small muted">· '+esc(m.number)+'</span>':'')+'</div>'+
+      m.grants.slice().sort((a,b)=>roleName(a.role_id).localeCompare(roleName(b.role_id))||
+        String(a.scope_element_id||'').localeCompare(String(b.scope_element_id||''))||Number(b.inherited)-Number(a.inherited)).map(g=>
+        '<div class="grant-member-permission"><div><span>'+grantDescription(g)+'</span><p class="small muted">'+esc(grantSource(g))+'</p></div>'+
+        (g.inherited?'':'<button type="button" class="btn" data-role-action="revoke" data-grant="'+esc(g.id)+'">Revoke</button>')+'</div>').join('')+'</section>');
   }
   function memberGrants(){
     const id=$('grant-person')?.value;

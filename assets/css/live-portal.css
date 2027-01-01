@@ -224,3 +224,13 @@
 .shop-title { display:inline-block; max-width:100%; margin:.15rem 0 .15rem .25rem; padding:.1rem .4rem; border:1px solid currentColor; border-radius:4px; font-size:11px; font-weight:650; line-height:1.4; vertical-align:middle; overflow-wrap:anywhere; }
 .shop-title-head { color:#f2c779; background:rgba(242,199,121,.09); }
 .shop-title-lead { color:var(--cyan); background:rgba(74,214,240,.08); }
+
+/* Group effective permissions under a single member heading. */
+#grant-list { display:grid; gap:8px; margin-top:12px; }
+.grant-member-group { min-width:0; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+.grant-member-heading { padding:9px 12px; background:rgba(74,214,240,.05); border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.grant-member-permission { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 12px; font-size:13px; }
+.grant-member-permission + .grant-member-permission { border-top:1px solid var(--line); }
+.grant-member-permission > div { min-width:0; overflow-wrap:anywhere; }
+.grant-member-permission p { margin:3px 0 0; }
+.grant-member-permission .btn { flex:none; padding:.3rem .55rem; }
