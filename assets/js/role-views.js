@@ -95,6 +95,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
     {id:'trainer',name:'Trainer',desc:'Training records'},
     {id:'recruiter',name:'Recruiter',desc:'Applications'},
     {id:'s_shop_lead',name:'S-Shop Lead',desc:'Manage departments, teams and members'},
+    {id:'audit_admin',name:'Audit Administrator',desc:'Read-only brigade paperwork review and audit dashboard'},
     {id:'administrator',name:'Administrator',desc:'Full system access'}
   ];
   const roleName=id=>id==='leadership'?'Element leadership':(presets.find(p=>p.id===id)?.name||id);

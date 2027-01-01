@@ -4,6 +4,7 @@
 window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})=>{
   const $=id=>document.getElementById(id), snap=()=>getSnapshot();
   const admin=()=>snap()?.access?.administrator===true;
+  const auditor=()=>admin()||snap()?.access?.audit_admin===true;
   const brigade=()=>admin()||snap()?.access?.brigade===true;
   const leader=()=>brigade()||snap()?.access?.leadership===true;
   const shopLead=()=>snap()?.access?.s_shop_lead===true;
@@ -19,11 +20,11 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   const bellIcon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const element=id=>snap()?.elements.find(e=>e.id===id);
   const path=id=>elementName(id)==='—'?element(id)?.name||'Brigade':elementName(id);
-  let epoch=0,dashEpoch=0,inboxEpoch=0,busy=false,mode='',currentPerson='',currentShop='',currentTeam='',prior=[],inbox=null,scopeGroup='',scopeId='',callsignAllowed=[],auditOffset=0,auditTerm='';
+  let epoch=0,dashEpoch=0,inboxEpoch=0,busy=false,mode='',currentPerson='',currentShop='',currentTeam='',prior=[],inbox=null,scopeGroup='',scopeId='',callsignAllowed=[],auditOffset=0,auditTerm='',paperworkEpoch=0,paperworkOffset=0;
   const dialog=()=>$('command-dialog');
   const body=()=>$('command-dialog-body');
   function close(){epoch++;busy=false;mode='';prior=[];if(dialog()?.open)dialog().close();if(body())body().innerHTML='';}
-  function reset(){close();dashEpoch++;inboxEpoch++;inbox=null;scopeGroup='';scopeId='';if($('notification-bell')){$('notification-bell').hidden=true;$('notification-bell').innerHTML=bellIcon;}}
+  function reset(){close();dashEpoch++;inboxEpoch++;paperworkEpoch++;paperworkOffset=0;inbox=null;scopeGroup='';scopeId='';if($('notification-bell')){$('notification-bell').hidden=true;$('notification-bell').innerHTML=bellIcon;}}
   function show(title,html){close();$('command-dialog-title').textContent=title;body().innerHTML=html;dialog().showModal();}
   const notice=t=>{if($('command-message'))$('command-message').textContent=t;};
   const message='<p id="command-message" class="live-error" role="status"></p>';
@@ -44,12 +45,12 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   function membershipFields(){
     const p=snap().personnel.find(p=>p.id===currentPerson);
     if(!p||!permitted(p)){prior=[];return '<p class="muted">Choose a member to edit assignments.</p>';}
-    prior=(snap().shop_members||[]).filter(m=>m.personnel_id===currentPerson).map(m=>({shop_id:m.shop_id,team_id:m.team_id||null})).sort((a,b)=>a.shop_id.localeCompare(b.shop_id));
-    return '<p class="small muted">Select every S-Shop this member belongs to, with an optional team for each.</p>'+
+    prior=(snap().shop_members||[]).filter(m=>m.personnel_id===currentPerson).map(m=>({shop_id:m.shop_id,team_id:m.team_id||null,title:m.title||null})).sort((a,b)=>a.shop_id.localeCompare(b.shop_id));
+    return '<p class="small muted">Select the member’s S-Shops, optional team and display title for each. Titles do not grant permissions.</p>'+
       (snap().shops||[]).map(s=>{
         const existing=prior.find(m=>m.shop_id===s.id),selected=!!existing||currentShop===s.id;
         return '<div class="command-membership"><label class="command-check"><input type="checkbox" data-shop-check="'+esc(s.id)+'"'+(selected?' checked':'')+'>'+esc(s.id+' · '+s.name)+'</label>'+
-          label('Team',select('command-team-'+s.id,[{id:'',name:'Department staff / no team'},...(snap().teams||[]).filter(t=>t.shop_id===s.id)],existing?.team_id||''))+'</div>';
+          label('Team',select('command-team-'+s.id,[{id:'',name:'Department staff / no team'},...(snap().teams||[]).filter(t=>t.shop_id===s.id)],existing?.team_id||''))+label('Title (optional)','<input id="command-title-'+esc(s.id)+'" maxlength="60" placeholder="Lead, Coder, Instructor…" value="'+esc(existing?.title||'')+'">')+'</div>';
       }).join('')+'<button class="btn primary" type="submit">Save assignments</button>';
   }
   function staffEditor(personId='',shopId=''){
@@ -128,6 +129,33 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     const id=$('command-callsign-element')?.value;
     if($('command-callsign-value'))$('command-callsign-value').value=element(id)?.callsign||'';
   }
+  function auditDashboardShell(){
+    if(!auditor())return '';
+    paperworkOffset=0;
+    return '<section class="panel"><div class="panelheader"><h2>Paperwork review</h2></div><p class="muted small">Read-only brigade-wide review. Flags indicate records to check, not automatic violations.</p><form id="paperwork-audit-form" class="toolbar">'+label('Search submissions and activity','<input type="search" id="paperwork-audit-search" maxlength="100" placeholder="Member, record, result or recorder">')+'<button type="submit" class="btn">Search</button></form></section><div id="paperwork-audit-data"><p class="muted">Loading audit dashboard…</p></div>';
+  }
+  function auditTable(headers,rows){
+    return '<div class="live-table-wrap"><table class="live-table"><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.map(row=>'<tr>'+row.map(value=>'<td>'+esc(value??'—')+'</td>').join('')+'</tr>').join(''):'<tr><td colspan="'+headers.length+'" class="muted">No matching records.</td></tr>')+'</tbody></table></div>';
+  }
+  async function loadAuditDashboard(offset=0){
+    if(!auditor())return;
+    const dest=$('paperwork-audit-data');if(!dest)return;
+    const request=++paperworkEpoch;paperworkOffset=Math.max(0,offset);
+    dest.innerHTML='<p class="muted">Loading audit dashboard…</p>';
+    try{
+      const d=await rpc('audit_overview',{search:$('paperwork-audit-search')?.value||'',offset:paperworkOffset});
+      if(request!==paperworkEpoch||dest!==$('paperwork-audit-data')||!auditor())return;
+      if(!d?.counts||!Array.isArray(d.records))throw Error('Audit data unavailable');
+      const c=d.counts;
+      dest.innerHTML='<div class="command-attention">'+stat('Open / incomplete rosters',c.open_rosters,c.open_rosters?'warning':'')+stat('Pending attendance entries',c.pending_attendance,c.pending_attendance?'warning':'')+stat('Pending attendance reports',c.pending_reports)+stat('Pending applications',c.applications)+stat('Reserve requests',c.reserves)+stat('Incomplete current profiles',c.incomplete_profiles)+'</div>'+'<p class="small muted">'+esc(c.historical_unverified??0)+' historical attendance entries were imported as reported but unverified. They are kept separate from actionable pending attendance.</p>'+
+        panel('Attendance needing review (latest 50 rosters)',auditTable(['Date','Company','State','Roster size','Pending'],(d.rosters||[]).map(r=>[r.operation_date,r.company,r.state,r.roster_size,r.pending])))+
+        panel('Unsubmitted attendance entries (latest 100)',auditTable(['Date','Company','Member','Element','Status'],(d.pending_attendance||[]).map(r=>[r.operation_date,r.company,r.name,r.element,r.attendance])))+
+        panel('Pending paperwork (oldest 100)',auditTable(['Type','Name','Detail','Submitted'],(d.queues||[]).map(r=>[r.type,r.name,r.detail,new Date(r.submitted).toLocaleDateString()])))+
+        panel('Incomplete current personnel profiles (up to 100)',auditTable(['Member','Clone ID','Status','Missing'],(d.incomplete||[]).map(r=>[r.name,r.number,r.status,r.missing])))+
+        panel('Training, FTX / exams and award submissions', '<p class="small muted">'+esc(d.record_count)+' matching records · '+esc(d.records.length?paperworkOffset+1:0)+'–'+esc(paperworkOffset+d.records.length)+'</p>'+auditTable(['Type','Member','Record','Result','Effective date','Filed by','Filed on','Notes / citation'],d.records.map(r=>[r.type,r.member,r.name,r.result,r.date,r.recorder,new Date(r.recorded_at).toLocaleDateString(),r.notes]))+'<div class="actions">'+btn('Previous 50','paperwork-prev',paperworkOffset?'':'disabled')+btn('Next 50','paperwork-next',paperworkOffset+d.records.length<Number(d.record_count)?'':'disabled')+'</div>')+
+        panel('Recent audit activity (latest 50)',auditTable(['Date','Actor','Action','Target type'],(d.audit||[]).map(r=>[new Date(r.recorded_at).toLocaleString(),r.actor,r.action,r.target_type])));
+    }catch(e){if(request===paperworkEpoch&&dest===$('paperwork-audit-data'))dest.innerHTML='<p class="live-error">'+esc(e.message||'Audit dashboard unavailable')+'</p>';}
+  }
   async function auditEditor(offset=0){
     if(!admin())return;
     auditOffset=offset;
@@ -186,16 +214,19 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(a==='audit-prev')auditEditor(Math.max(0,auditOffset-100));
     if(a==='audit-next')auditEditor(auditOffset+100);
     if(a==='audit-search')auditEditor(0);
+    if(a==='paperwork-prev')loadAuditDashboard(Math.max(0,paperworkOffset-50));
+    if(a==='paperwork-next')loadAuditDashboard(paperworkOffset+50);
     if(a==='read-all')mark('read_all');
     if(a==='read-one')mark('read_notification',b.dataset.target);
     if(a==='attendance')go('attendance',b.dataset.target);
     if(a==='dossier')openDossier(b.dataset.target);
   });
   document.addEventListener('submit',e=>{
+    if(e.target.id==='paperwork-audit-form'){e.preventDefault();loadAuditDashboard(0);}
     if(e.target.id==='command-callsign-form'){e.preventDefault();const id=$('command-callsign-element').value;if(!callsignAllowed.includes(id)||!belongs(id,$('command-callsign-company').value)){notice('Select an authorized company and element.');return;}const old=element(id)?.callsign||'';save('set_callsign',{element_id:id,callsign:$('command-callsign-value').value,previous_callsign:old});}
     if(e.target.id==='command-team-form'){e.preventDefault();save(mode,{shop_id:currentShop,team_id:currentTeam,name:$('command-team-name').value});}
     if(e.target.id==='command-staff-form'){e.preventDefault();if(!currentPerson)return;
-      const memberships=Array.from(body().querySelectorAll('[data-shop-check]:checked')).map(c=>({shop_id:c.dataset.shopCheck,team_id:$('command-team-'+c.dataset.shopCheck).value||null}));
+      const memberships=Array.from(body().querySelectorAll('[data-shop-check]:checked')).map(c=>({shop_id:c.dataset.shopCheck,team_id:$('command-team-'+c.dataset.shopCheck).value||null,title:$('command-title-'+c.dataset.shopCheck).value.trim()||null}));
       save('save_memberships',{personnel_id:currentPerson,memberships,previous_memberships:prior});}
   });
   document.addEventListener('input',e=>{if(e.target.id==='command-audit-search'){auditTerm=e.target.value;}if(e.target.id==='command-person-search'){const list=staffOptions(e.target.value);if(!list.some(p=>p.id===currentPerson)){currentPerson='';$('command-memberships').innerHTML=membershipFields();}$('command-person').innerHTML=opts(list,currentPerson);}});
@@ -208,6 +239,6 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(e.target.id==='command-scope-element'){scopeId=e.target.value;loadDashboard();}
   });
   dialog().addEventListener('cancel',e=>{e.preventDefault();if(!busy)close();});
-  return {teamControls,shopControls,membershipButton,dashboardShell,loadDashboard,loadInbox,reset};
+  return {teamControls,shopControls,membershipButton,dashboardShell,loadDashboard,auditDashboardShell,loadAuditDashboard,loadInbox,reset};
 };
 

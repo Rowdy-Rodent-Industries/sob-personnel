@@ -10,6 +10,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let client, editor, roleViews, records, attendance, command, calendar, memberMap, disciplinary, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', orbatGroup='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
+  const isAuditor=()=>isAdmin()||snapshot?.access?.audit_admin===true;
   const selfId=()=>snapshot?.access?.self;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
   const isAttendanceLeader=()=>isLeader()||snapshot?.access?.attendance_leadership===true;
@@ -235,10 +236,11 @@
     return pageHead('S-Shops','Teams and assigned members.')+'<div class="live-org-grid">'+(snapshot.shops||[]).map(shop=>{
       const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id);
       const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
-      const group=(id,name)=>'<div class="row between"><h3>'+esc(name)+'</h3>'+(id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat">'+esc(p.name)+(command?.membershipButton(p,'Edit membership')||'')+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
+      const group=(id,name)=>'<div class="row between"><h3>'+esc(name)+'</h3>'+(id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat"><span>'+esc(p.name)+(m.title?' <span class="muted small">· '+esc(m.title)+'</span>':'')+'</span>'+(command?.membershipButton(p,'Edit membership')||'')+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
       return panel(shop.id+' · '+shop.name,teams.map(t=>group(t.id,t.name)).join('')+group(null,teams.length?'Unassigned team':'Members')+(command?.shopControls(shop)||''));
     }).join('')+'</div>';
   }
+  function audit(){return pageHead('Audit dashboard','Paperwork completion and record review.')+(command?.auditDashboardShell()||'');}
   function dashboard() {
     const scope=snapshot.access.scope_roots||[];
     const count=currentPeople().filter(p=>canManage(p)).length;
@@ -252,9 +254,10 @@
   function render() {
     if(!snapshot) return;
     navigation.hidden=false;
-    if((page==='disciplinary'&&!disciplinary?.hasLeadership())||(page==='strikes'&&!(isAdmin()||snapshot.access.brigade))||(page==='dashboard'&&!isLeader())||(modules.includes(page)&&!allowedModule(page)))page='home';
-    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',map:'Member Map',shops:'S-Shops',dashboard:'Leadership dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment',attendance:'Attendance',strikes:'Brigade strike register',disciplinary:'Disciplinary actions'})[page];
+    if((page==='disciplinary'&&!disciplinary?.hasLeadership())||(page==='strikes'&&!(isAdmin()||snapshot.access.brigade))||(page==='dashboard'&&!isLeader())||(page==='audit'&&!isAuditor())||(modules.includes(page)&&!allowedModule(page)))page='home';
+    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',map:'Member Map',shops:'S-Shops',dashboard:'Leadership dashboard',audit:'Audit dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment',attendance:'Attendance',strikes:'Brigade strike register',disciplinary:'Disciplinary actions'})[page];
     for(const key of ['home','orbat','personnel','leaderboard','map','shops','dashboard','attendance',...modules])$('nav-'+key).classList.toggle('active',key===page);
+    const auditNav=$('nav-audit');if(auditNav){auditNav.hidden=!isAuditor();auditNav.classList.toggle('active',page==='audit');}
     const daNav=$('nav-disciplinary');if(daNav){daNav.hidden=!disciplinary?.hasLeadership();daNav.classList.toggle('active',page==='disciplinary');}
     $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
     for(const key of modules)$('nav-'+key).hidden=!allowedModule(key);
@@ -268,8 +271,9 @@
     attendance?.close();
     if(modules.includes(page)){records?.open(page);return;}
     records?.close();
-    content.innerHTML=({home,orbat,personnel,leaderboard,shops,dashboard})[page]();
+    content.innerHTML=({home,orbat,personnel,leaderboard,shops,dashboard,audit})[page]();
     if(page==='dashboard')command?.loadDashboard();
+    if(page==='audit')command?.loadAuditDashboard();
   }
   function unavailable(msg) {
     generation++;
@@ -318,7 +322,7 @@
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
     if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
-    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(selected==='disciplinary'&&disciplinary?.hasLeadership())||(modules.includes(selected)&&allowedModule(selected)))){if(selected==='map')roleViews?.close();page=selected;render();}
+    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(selected==='audit'&&isAuditor())||(selected==='disciplinary'&&disciplinary?.hasLeadership())||(modules.includes(selected)&&allowedModule(selected)))){if(selected==='map')roleViews?.close();page=selected;render();}
   });
   document.addEventListener('input',e=>{
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}

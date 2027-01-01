@@ -37,7 +37,7 @@ const ready=()=>new Promise(r=>setImmediate(r));
  progression.billeted=false;await editor.dossier('b');assert.match(get('role-dialog-body').innerHTML,/Billeted into a squad or command staff<span>Pending<\/span>/);
  progression={spec:'Warden',billeted:true,service_stars:[]};
  await editor.dossier('b');assert.match(get('role-dialog-body').innerHTML,/Billeted into Warden<span>Complete<\/span>/);assert.doesNotMatch(get('role-dialog-body').innerHTML,/Billeted into a squad or command staff/);
- await editor.roles();assert.match(get('role-dialog-body').innerHTML,/Grant role/);assert.match(get('role-dialog-body').innerHTML,/S-Shop Lead/);
+ await editor.roles();assert.match(get('role-dialog-body').innerHTML,/Grant role/);assert.match(get('role-dialog-body').innerHTML,/S-Shop Lead/);assert.match(get('role-dialog-body').innerHTML,/Audit Administrator/);
  assert.match(get('role-dialog-body').innerHTML,/Inherited from billet · Squad Lead/);assert.match(get('role-dialog-body').innerHTML,/Manually assigned/);assert.equal((get('role-dialog-body').innerHTML.match(/data-role-action="revoke"/g)||[]).length,1);
  events.input({target:{id:'grant-person-search',value:'0001'}});assert.match(get('grant-person').innerHTML,/Alice/);assert.doesNotMatch(get('grant-person').innerHTML,/Bob/);
  get('grant-person').value='a';
