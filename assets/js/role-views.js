@@ -91,13 +91,13 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
     }catch(e){fail(e,request);}
   }
   const presets=[
-    {id:'leadership',name:'Element leadership',desc:'Manage assigned personnel and attendance'},
+    {id:'leadership',name:'Element leadership (manual override)',desc:'Additional scope beyond a member’s billet; stays until revoked'},
     {id:'trainer',name:'Trainer',desc:'Training records'},
     {id:'recruiter',name:'Recruiter',desc:'Applications'},
     {id:'s_shop_lead',name:'S-Shop Lead',desc:'Manage departments, teams and members'},
     {id:'administrator',name:'Administrator',desc:'Full system access'}
   ];
-  const roleName=id=>presets.find(p=>p.id===id)?.name||id;
+  const roleName=id=>id==='leadership'?'Element leadership':(presets.find(p=>p.id===id)?.name||id);
   const scopeName=id=>elementName(id)==='—'?(snapshot().elements.find(e=>e.id===id)?.name||'Brigade'):elementName(id);
   function memberChoices(term=''){
     const q=term.trim().toLowerCase();
@@ -107,13 +107,22 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
     const q=term.trim().toLowerCase();
     return snapshot().elements.filter(x=>group&&(x.id===group||rootFor(x.id)===group)&&scopeName(x.id).toLowerCase().includes(q)).map(x=>'<label class="grant-option"><input type="checkbox" data-grant-scope="'+esc(x.id)+'"'+(roleScopes.has(x.id)?' checked':'')+'><span>'+esc(scopeName(x.id))+'</span></label>').join('')||'<p class="small muted">No matching elements.</p>';
   }
+  function allGrants(){
+    return [...(roleData.inherited||[]).map(g=>({...g,inherited:true})),...roleData.grants.map(g=>({...g,inherited:false}))];
+  }
+  function grantDescription(g){
+    return esc(roleName(g.role_id))+(g.scope_element_id?' · '+esc(scopeName(g.scope_element_id)):' · Brigade-wide');
+  }
+  function grantSource(g){
+    return g.inherited?'Inherited from billet'+(g.billet?' · '+g.billet:''):'Manually assigned';
+  }
   function grantList(term=''){
-    const q=term.trim().toLowerCase(), grants=roleData.grants.filter(g=>[g.name,roleName(g.role_id),g.scope_element_id?scopeName(g.scope_element_id):'Brigade-wide',roleData.linked.find(p=>p.personnel_id===g.personnel_id)?.number].join(' ').toLowerCase().includes(q));
-    return list(grants,g=>'<div class="live-seat"><div><strong>'+esc(g.name||'Unlinked administrator')+'</strong><p class="small muted">'+esc(roleName(g.role_id))+(g.scope_element_id?' · '+esc(scopeName(g.scope_element_id)):' · Brigade-wide')+'</p></div><button class="btn" data-role-action="revoke" data-grant="'+esc(g.id)+'">Revoke</button></div>');
+    const q=term.trim().toLowerCase(), grants=allGrants().filter(g=>[g.name,roleName(g.role_id),g.scope_element_id?scopeName(g.scope_element_id):'Brigade-wide',grantSource(g),roleData.linked.find(p=>p.personnel_id===g.personnel_id)?.number].join(' ').toLowerCase().includes(q));
+    return list(grants,g=>'<div class="live-seat"><div><strong>'+esc(g.name||'Unlinked administrator')+'</strong><p class="small muted">'+grantDescription(g)+'</p><p class="small">'+esc(grantSource(g))+'</p></div>'+(g.inherited?'': '<button class="btn" data-role-action="revoke" data-grant="'+esc(g.id)+'">Revoke</button>')+'</div>');
   }
   function memberGrants(){
     const id=$('grant-person')?.value;
-    return id?list(roleData.grants.filter(g=>g.personnel_id===id),g=>'<div class="small muted">'+esc(roleName(g.role_id))+(g.scope_element_id?' · '+esc(scopeName(g.scope_element_id)):' · Brigade-wide')+'</div>'):'<p class="small muted">Select a member to view current access.</p>';
+    return id?list(allGrants().filter(g=>g.personnel_id===id),g=>'<div class="small">'+grantDescription(g)+'<p class="muted small">'+esc(grantSource(g))+'</p></div>'):'<p class="small muted">Select a member to view current access.</p>';
   }
   function updateGrantSummary(){
     if($('grant-count'))$('grant-count').textContent=(roleSelected.size-(roleSelected.has('leadership')?1:0)+(roleSelected.has('leadership')?roleScopes.size:0))+' permissions selected';
@@ -123,8 +132,8 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
     const s=snapshot(),roots=s.elements.filter(e=>!e.parent_id||rootFor(e.id)===e.id);
     body().innerHTML='<form id="role-grant-form"><div class="grant-layout"><section><h3>1. Select member</h3><label>Search members<input id="grant-person-search" type="search" placeholder="Name or Clone ID"></label><label>Member'+select('grant-person',memberChoices())+'</label><h4>Current permissions</h4><div id="grant-existing">'+memberGrants()+'</div></section><section><h3>2. Select permissions</h3><div class="grant-options">'+presets.map(p=>'<label class="grant-option"><input type="checkbox" data-grant-role="'+esc(p.id)+'"><span><strong>'+esc(p.name)+'</strong><small class="muted">'+esc(p.desc)+'</small></span></label>').join('')+'</div></section></div>'+
       '<section id="grant-scope-section" hidden><h3>Leadership scope</h3><div class="personnel-fields"><label>Organization group'+select('grant-group',[blank('Select group'),...roots.map(e=>({id:e.id,name:e.name}))])+'</label><label>Search elements<input type="search" id="grant-scope-search" placeholder="Platoon, squad or HQ"></label></div><div id="grant-scope-options" class="grant-options"><p class="muted small">Select a group.</p></div><p class="small muted" id="grant-selected-scopes"></p></section>'+
-      '<p class="muted small">Active squad leads and platoon/company staff already receive attendance-only access from their billets.</p><div class="actions"><button class="btn primary" type="submit">Grant roles</button><span id="grant-count" class="small muted">0 permissions selected</span></div></form><p id="role-message" role="status" class="live-error"></p>'+
-      panel('Active role grants','<label>Search grants<input id="grant-list-search" type="search" placeholder="Member, permission or element"></label><div id="grant-list">'+grantList()+'</div>');
+      '<p class="muted small">Leadership access is inherited automatically from active or LOA leadership billets. Use manual grants only for exceptions; they remain until revoked.</p><div class="actions"><button class="btn primary" type="submit">Grant roles</button><span id="grant-count" class="small muted">0 permissions selected</span></div></form><p id="role-message" role="status" class="live-error"></p>'+
+      panel('Effective permissions','<label>Search grants<input id="grant-list-search" type="search" placeholder="Member, permission or element"></label><div id="grant-list">'+grantList()+'</div>');
   }
   async function reserves(){
     const request=open('Reserve requests');
@@ -151,6 +160,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
       const grants=[...roleSelected].flatMap(role=>role==='leadership'?[...roleScopes].map(scope=>({role_id:role,scope_element_id:scope})):[{role_id:role,scope_element_id:''}]);
       const fresh=grants.filter(x=>!roleData.grants.some(g=>g.personnel_id===who&&g.role_id===x.role_id&&(g.scope_element_id||'')===x.scope_element_id));
       if(!fresh.length){message('These permissions are already assigned.');return;}
+      if(fresh.some(x=>(roleData.inherited||[]).some(g=>g.personnel_id===who&&g.role_id===x.role_id&&g.scope_element_id===x.scope_element_id))&&!window.confirm('This scope is already inherited from a billet. Grant it manually so it persists after reassignment?'))return;
       write('grant_batch',{personnel_id:who,grants:fresh});}
     if(e.target.id==='reserve-request-form'){e.preventDefault();const reason=$('reserve-reason').value.trim();if(!reason){message('Enter a reason.');return;}write('reserve_request',{reason});}
   });
@@ -176,7 +186,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
       const approve=b.dataset.roleAction==='reserve-approve';
       if(window.confirm(approve?'Approve reserves and release this member’s billet?':'Decline this reserve request?'))write('reserve_decide',{id:b.dataset.id,approve,notes:$('reserve-note-'+b.dataset.id).value});
     }
-    if(b.dataset.roleAction==='revoke'&&window.confirm('Revoke this role grant?'))write('revoke',{grant_id:b.dataset.grant});
+    if(b.dataset.roleAction==='revoke'&&roleData?.grants.some(g=>g.id===b.dataset.grant)&&window.confirm('Revoke this manual role grant? Inherited billet access is unchanged.'))write('revoke',{grant_id:b.dataset.grant});
   });
   dialog().addEventListener('cancel',e=>{e.preventDefault();if(!busy)close();});
   return {dossier,leadEdit,roles,reserves,close};
