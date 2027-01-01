@@ -100,10 +100,8 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
   ];
   const roleName=id=>id==='leadership'?'Element leadership':(presets.find(p=>p.id===id)?.name||id);
   const scopeName=id=>elementName(id)==='—'?(snapshot().elements.find(e=>e.id===id)?.name||'Brigade'):elementName(id);
-  function memberChoices(term=''){
-    const q=term.trim().toLowerCase();
-    return [blank('Select linked member'),...roleData.linked.filter(p=>[p.name,p.number].join(' ').toLowerCase().includes(q)).map(p=>({id:p.personnel_id,name:p.name+' · '+p.number}))];
-  }
+  const picker=window.SOBPersonnelAutocomplete;
+  function memberChoices(){return roleData.linked.map(p=>picker.member({...snapshot().personnel.find(x=>x.id===p.personnel_id),...p,id:p.personnel_id}));}
   function scopeChoices(group,term=''){
     const q=term.trim().toLowerCase();
     return snapshot().elements.filter(x=>group&&(x.id===group||rootFor(x.id)===group)&&scopeName(x.id).toLowerCase().includes(q)).map(x=>'<label class="grant-option"><input type="checkbox" data-grant-scope="'+esc(x.id)+'"'+(roleScopes.has(x.id)?' checked':'')+'><span>'+esc(scopeName(x.id))+'</span></label>').join('')||'<p class="small muted">No matching elements.</p>';
@@ -131,10 +129,12 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
   }
   function renderRoles(){
     const s=snapshot(),roots=s.elements.filter(e=>!e.parent_id||rootFor(e.id)===e.id);
-    body().innerHTML='<form id="role-grant-form"><div class="grant-layout"><section><h3>1. Select member</h3><label>Search members<input id="grant-person-search" type="search" placeholder="Name or Clone ID"></label><label>Member'+select('grant-person',memberChoices())+'</label><h4>Current permissions</h4><div id="grant-existing">'+memberGrants()+'</div></section><section><h3>2. Select permissions</h3><div class="grant-options">'+presets.map(p=>'<label class="grant-option"><input type="checkbox" data-grant-role="'+esc(p.id)+'"><span><strong>'+esc(p.name)+'</strong><small class="muted">'+esc(p.desc)+'</small></span></label>').join('')+'</div></section></div>'+
+    body().innerHTML='<form id="role-grant-form"><div class="grant-layout"><section><h3>1. Select member</h3>'+picker.markup('grant-person','Member')+'<h4>Current permissions</h4><div id="grant-existing">'+memberGrants()+'</div></section><section><h3>2. Select permissions</h3><div class="grant-options">'+presets.map(p=>'<label class="grant-option"><input type="checkbox" data-grant-role="'+esc(p.id)+'"><span><strong>'+esc(p.name)+'</strong><small class="muted">'+esc(p.desc)+'</small></span></label>').join('')+'</div></section></div>'+
       '<section id="grant-scope-section" hidden><h3>Leadership scope</h3><div class="personnel-fields"><label>Organization group'+select('grant-group',[blank('Select group'),...roots.map(e=>({id:e.id,name:e.name}))])+'</label><label>Search elements<input type="search" id="grant-scope-search" placeholder="Platoon, squad or HQ"></label></div><div id="grant-scope-options" class="grant-options"><p class="muted small">Select a group.</p></div><p class="small muted" id="grant-selected-scopes"></p></section>'+
       '<p class="muted small">Leadership access is inherited automatically from active or LOA leadership billets. Use manual grants only for exceptions; they remain until revoked.</p><div class="actions"><button class="btn primary" type="submit">Grant roles</button><span id="grant-count" class="small muted">0 permissions selected</span></div></form><p id="role-message" role="status" class="live-error"></p>'+
       panel('Effective permissions','<label>Search grants<input id="grant-list-search" type="search" placeholder="Member, permission or element"></label><div id="grant-list">'+grantList()+'</div>');
+    const updateMember=()=>$('grant-existing').innerHTML=memberGrants();
+    picker.bind('grant-person',{items:memberChoices,canInteract:()=>!busy,onSelect:updateMember,onClear:updateMember});
   }
   async function reserves(){
     const request=open('Reserve requests');
@@ -156,7 +156,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
   document.addEventListener('submit',e=>{
     if(e.target.id==='lead-edit-form'){e.preventDefault();write('lead_edit',{id:personId,revision:detail.revision,rank_id:$('lead-rank').value,status:$('lead-status').value,billet_slot_id:$('lead-slot').value});}
     if(e.target.id==='role-grant-form'){e.preventDefault();const who=$('grant-person').value;
-      if(!who||!roleSelected.size||(roleSelected.has('leadership')&&!roleScopes.size)){message('Select a member, permissions and any required leadership scope.');return;}
+      if(!who||!memberChoices().some(p=>p.id===who)||!roleSelected.size||(roleSelected.has('leadership')&&!roleScopes.size)){message('Select a member, permissions and any required leadership scope.');return;}
       if(roleSelected.has('administrator')&&!window.confirm('Grant full administrator access to this member?'))return;
       const grants=[...roleSelected].flatMap(role=>role==='leadership'?[...roleScopes].map(scope=>({role_id:role,scope_element_id:scope})):[{role_id:role,scope_element_id:''}]);
       const fresh=grants.filter(x=>!roleData.grants.some(g=>g.personnel_id===who&&g.role_id===x.role_id&&(g.scope_element_id||'')===x.scope_element_id));
@@ -167,7 +167,6 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
   });
   document.addEventListener('input',e=>{
     if(!roleData)return;
-    if(e.target.id==='grant-person-search'){const who=$('grant-person').value,items=memberChoices(e.target.value);$('grant-person').innerHTML=opts(items,items.some(x=>x.id===who)?who:'');$('grant-existing').innerHTML=memberGrants();}
     if(e.target.id==='grant-list-search')$('grant-list').innerHTML=grantList(e.target.value);
     if(e.target.id==='grant-scope-search')$('grant-scope-options').innerHTML=scopeChoices($('grant-group').value,e.target.value);
   });
@@ -175,7 +174,6 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
     if(e.target.id==='lead-group'){$('lead-element').innerHTML=opts(elements(e.target.value));$('lead-slot').innerHTML=opts(slots(''));}
     if(e.target.id==='lead-element')$('lead-slot').innerHTML=opts(slots(e.target.value));
     if(!roleData)return;
-    if(e.target.id==='grant-person')$('grant-existing').innerHTML=memberGrants();
     if(e.target.dataset?.grantRole){const role=e.target.dataset.grantRole;e.target.checked?roleSelected.add(role):roleSelected.delete(role);$('grant-scope-section').hidden=!roleSelected.has('leadership');updateGrantSummary();}
     if(e.target.dataset?.grantScope){const scope=e.target.dataset.grantScope;e.target.checked?roleScopes.add(scope):roleScopes.delete(scope);updateGrantSummary();}
     if(e.target.id==='grant-group'){$('grant-scope-search').value='';$('grant-scope-options').innerHTML=scopeChoices(e.target.value);}

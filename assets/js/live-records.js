@@ -2,7 +2,8 @@
 
 // Live modules for recruitment and records; all writes are server-authorized.
 window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
- const $=id=>document.getElementById(id);
+ const $=id=>document.getElementById(id), picker=window.SOBPersonnelAutocomplete;
+ let memberPicker=null;
  let mode=null,data=null,epoch=0,busy=false,selected=new Set(),correcting=null,awardPerson='',memberTerm='',historyTerm='',group='',subgroup='';
  const label=(name,html)=>'<label>'+esc(name)+html+'</label>';
  const opts=(items,value='')=>items.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===value?' selected':'')+'>'+esc(x.name)+'</option>').join('');
@@ -17,8 +18,10 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  const groupItems=()=>[{id:'',name:'All groups'},{id:'unbilleted',name:'Unbilleted / reserves'},...getSnapshot().elements.filter(e=>element(e.parent_id)?.kind==='brigade')];
  function subgroupItems(){return [{id:'',name:'All elements'},...getSnapshot().elements.filter(e=>group&&inElement(e.id,group)).map(e=>({id:e.id,name:elementName(e.id)}))];}
  function personnel(){return getSnapshot().personnel.filter(p=>data.allowed.includes(p.id));}
- function filtered(){const term=memberTerm.trim().toLowerCase();return personnel().filter(p=>{const el=slot(p)?.element_id;return (!group||(group==='unbilleted'?!el:inElement(el,group)))&&(!subgroup||inElement(el,subgroup))&&[p.personnel_number,p.commando_number,p.name,p.rank,elementName(el)].join(' ').toLowerCase().includes(term);});}
- function filterControls(){return '<div class="record-filters">'+label('Company / HQ',select('rec-group',groupItems(),group))+label('Element',select('rec-subgroup',subgroupItems(),subgroup))+label('Search personnel','<input id="rec-person-search" type="search" value="'+esc(memberTerm)+'" placeholder="Name, Clone ID or Commando #">')+'</div>';}
+ function scopedPersonnel(){return personnel().filter(p=>{const el=slot(p)?.element_id;return (!group||(group==='unbilleted'?!el:inElement(el,group)))&&(!subgroup||inElement(el,subgroup));});}
+ function filtered(){const term=memberTerm.trim().toLowerCase();return scopedPersonnel().filter(p=>[p.personnel_number,p.commando_number,p.name,p.rank,elementName(slot(p)?.element_id)].join(' ').toLowerCase().includes(term));}
+ function personItems(){return scopedPersonnel().filter(p=>mode==='awards'||!selected.has(p.id)).map(p=>({...picker.member(p),search:[...picker.member(p).search,elementName(slot(p)?.element_id)]}));}
+ function filterControls(){return '<div class="record-filters">'+label('Company / HQ',select('rec-group',groupItems(),group))+label('Element',select('rec-subgroup',subgroupItems(),subgroup))+(correcting?label('Search qualifications','<input id="rec-person-search" type="search" value="'+esc(memberTerm)+'" placeholder="Name, Clone ID or Commando #">'):picker.markup('rec-person',mode==='awards'?'Find member to issue / edit awards':'Add personnel'))+'</div>';}
  const trainingOrder=['Basic','Core','Specialization','Detachment','Leadership','Additional'];
  const trainingCatalog=()=>[...(data?.catalog||[])].filter(x=>!(/\\bVCT\\b/i.test(x.name)||/\\bVCT\\b/i.test(x.id))).sort((a,b)=>trainingOrder.indexOf(a.category==='Basic Training'?'Basic':a.category)-trainingOrder.indexOf(b.category==='Basic Training'?'Basic':b.category)||a.name.localeCompare(b.name));
  const trainingSelect=()=>'<select id="rec-catalog">'+trainingOrder.map(cat=>{
@@ -36,7 +39,16 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
    catch(e){if(request===epoch)content.innerHTML=panel(title(),'<p class="live-error">'+esc(e.message||'Module unavailable.')+'</p>');}
  }
  async function reload(){const request=epoch;data=await call(mode==='recruitment'?'recruitment':'records',mode==='recruitment'?'queue':'list',{mode});if(request!==epoch)return;render();}
- function recordsPicker(){return '<p class="small muted">'+selected.size+' selected</p><div class="record-check-grid">'+(filtered().map(p=>'<label class="record-check"><input type="checkbox" data-person="'+esc(p.id)+'"'+(selected.has(p.id)?' checked':'')+'>'+esc(p.personnel_number+' · '+p.name)+'</label>').join('')||'<p class="muted">No matching personnel.</p>')+'</div>';}
+ function recordsPicker(){return '<div class="personnel-selection-tags"><span class="small muted">'+selected.size+' selected</span>'+[...selected].map(id=>{const p=person(id);return p?'<span class="personnel-selection-tag">'+esc(p.name)+' · '+esc(p.personnel_number)+'<button type="button" data-rec-action="remove-person" data-id="'+esc(id)+'" aria-label="Remove '+esc(p.name)+'">×</button></span>':'';}).join('')+'</div>';}
+ function updateTags(){if($('rec-picker'))$('rec-picker').innerHTML=recordsPicker();}
+ function updateBrowsers(){if($('rec-matrix'))$('rec-matrix').innerHTML=matrixRows(data.catalog);if($('rec-award-rows'))$('rec-award-rows').innerHTML=awardRows();}
+ function bindPicker(){
+   if(mode==='recruitment'||correcting)return;
+   memberPicker=picker.bind('rec-person',{items:personItems,query:memberTerm,multiple:mode!=='awards',canInteract:()=>!busy,onInput:q=>{memberTerm=q;updateBrowsers();},onSelect:p=>{
+     if(mode==='awards'){awardPerson=p.id;memberTerm='';render();content.scrollIntoView({block:'start'});return;}
+     selected.add(p.id);updateTags();
+   }});
+ }
  function historyRows(){
    const t=historyTerm.toLowerCase().trim();
    const rows=data.history.filter(h=>[personName(h.personnel_id),person(h.personnel_id)?.personnel_number,h.name,h.result,h.notes].join(' ').toLowerCase().includes(t));
@@ -118,12 +130,9 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  function render(){
    content.innerHTML='<div class="pagehead"><h1>'+esc(title())+'</h1><button class="btn" data-rec-action="reload">Refresh</button></div><p role="status" id="records-message" class="live-error"></p>'+
      (mode==='recruitment'?recruitment():mode==='awards'?awardForm()+panel('Personnel awards',filterControls()+'<div id="rec-award-rows">'+awardRows()+'</div>')+history():recordForm()+earnedMatrix()+history());
+   memberPicker=null;bindPicker();
  }
- function updateFilter(){
-   if($('rec-picker'))$('rec-picker').innerHTML=recordsPicker();
-   if($('rec-matrix'))$('rec-matrix').innerHTML=matrixRows(data.catalog);
-   if($('rec-award-rows'))$('rec-award-rows').innerHTML=awardRows();
- }
+ function updateFilter(){updateTags();updateBrowsers();memberPicker?.refresh();}
  async function write(action,payload){
    if(busy||!mode)return;busy=true;const request=epoch;const err=$('records-message');if(err)err.textContent='Saving…';
    for(const b of content.querySelectorAll('button'))b.disabled=true;
@@ -132,15 +141,15 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
      if(mode==='recruitment'){await refresh();}else{await reload();if($('records-message'))$('records-message').textContent='Saved successfully.';}
    }catch(e){if(request===epoch){displayError(e);for(const b of content.querySelectorAll('button'))b.disabled=false;}}finally{if(request===epoch)busy=false;}
  }
- document.addEventListener('input',e=>{if(!mode||!data)return;if(e.target.id==='rec-person-search'){memberTerm=e.target.value;updateFilter();}if(e.target.id==='rec-history-search'){historyTerm=e.target.value;$('rec-history').innerHTML=historyRows();}});
+ document.addEventListener('input',e=>{if(!mode||!data)return;if(e.target.id==='rec-person-search'&&correcting){memberTerm=e.target.value;updateFilter();}if(e.target.id==='rec-history-search'){historyTerm=e.target.value;$('rec-history').innerHTML=historyRows();}});
  document.addEventListener('change',e=>{if(!mode||!data)return;
-   if(e.target.dataset.person){e.target.checked?selected.add(e.target.dataset.person):selected.delete(e.target.dataset.person);if($('rec-picker'))$('rec-picker').querySelector('p').textContent=selected.size+' selected';}
    if(e.target.id==='rec-group'){group=e.target.value;subgroup='';$('rec-subgroup').innerHTML=opts(subgroupItems());updateFilter();}
    if(e.target.id==='rec-subgroup'){subgroup=e.target.value;updateFilter();}
  });
  document.addEventListener('click',e=>{if(!mode||!data||busy)return;const b=e.target.closest('[data-rec-action]');if(!b)return;
    const a=b.dataset.recAction,id=b.dataset.id;
-   if(a==='select-commando'){const number=$('rec-commando')?.value.trim();if(!/^[0-9]{2,3}$/.test(number)){displayError(Error('Enter a 2- or 3-digit Commando number.'));return;}const matches=personnel().filter(p=>p.commando_number===number);if(matches.length!==1){displayError(Error(matches.length?'Commando number is not unique.':'No eligible personnel found with that Commando number.'));return;}selected.add(matches[0].id);if($('rec-picker'))$('rec-picker').innerHTML=recordsPicker();if($('records-message'))$('records-message').textContent=matches[0].name+' selected.';return;}
+   if(a==='remove-person'){selected.delete(id);updateTags();memberPicker?.refresh();return;}
+   if(a==='select-commando'){const number=$('rec-commando')?.value.trim();if(!/^[0-9]{2,3}$/.test(number)){displayError(Error('Enter a 2- or 3-digit Commando number.'));return;}const matches=personnel().filter(p=>p.commando_number===number);if(matches.length!==1){displayError(Error(matches.length?'Commando number is not unique.':'No eligible personnel found with that Commando number.'));return;}selected.add(matches[0].id);updateTags();memberPicker?.refresh();if($('records-message'))$('records-message').textContent=matches[0].name+' selected.';return;}
    if(a==='return-dossier'){openReturnDossier(id,b);return;}
    if(a==='reload'){reload().catch(displayError);return;}
    if(a==='correct'){correcting=id;render();content.scrollIntoView({block:'start'});return;}

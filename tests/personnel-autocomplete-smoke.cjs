@@ -1,0 +1,35 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const nodes=new Map();
+const get=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',hidden:true,attrs:{},setAttribute(k,v){this.attrs[k]=v;},removeAttribute(k){delete this.attrs[k];}});return nodes.get(id);};
+const window={};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/js/personnel-autocomplete.js'),'utf8'),{window,document:{getElementById:get}});
+const picker=window.SOBPersonnelAutocomplete, members=[
+ {id:'a',name:'Jimmy',personnel_number:'0001',rank:'Trooper'}, {id:'b',name:'Jimmy',personnel_number:'0002',commando_number:'19'}, {id:'c',name:'<script>',personnel_number:'0003'}
+].map(picker.member);
+let choices=members,selected=[],cleared=0,enabled=true,prevented=0;
+assert.match(picker.markup('p'),/role="combobox"/);
+assert.doesNotMatch(picker.markup('p'),/<select/);
+const control=picker.bind('p',{items:()=>choices,onSelect:p=>selected.push(p.id),onClear:()=>cleared++,canInteract:()=>enabled});
+const input=get('p-search'), list=get('p-suggestions');
+const search=q=>{input.value=q;input.oninput();};
+const key=k=>input.onkeydown({key:k,preventDefault(){prevented++;}});
+const click=id=>list.onclick({target:{closest:()=>({dataset:{personnelChoice:id}})}});
+search('JIM');assert.match(list.innerHTML,/0001/);assert.match(list.innerHTML,/0002/);assert.equal(input.attrs['aria-expanded'],'true');assert.equal(control.selected(),'');
+key('Enter');assert.equal(control.selected(),'');assert.match(input.attrs['aria-activedescendant'],/option-0/);
+key('ArrowDown');key('Enter');assert.equal(control.selected(),'b');assert.equal(selected.at(-1),'b');assert.equal(list.hidden,true);
+search('0001');assert.equal(control.selected(),'');assert.ok(cleared);assert.doesNotMatch(list.innerHTML,/0002/);
+click('b');assert.equal(control.selected(),'');click('a');assert.equal(control.selected(),'a');
+search('19');assert.match(list.innerHTML,/0002/);key('Escape');assert.equal(list.hidden,true);assert.equal(control.selected(),'');
+search('<script>');assert.match(list.innerHTML,/&lt;script&gt;/);assert.doesNotMatch(list.innerHTML,/<script>/);input.onblur();assert.equal(list.hidden,true);
+search('missing');assert.match(list.innerHTML,/No matching personnel/);
+search('Jimmy');choices=members.filter(p=>p.id!=='a');click('a');assert.equal(control.selected(),'');
+enabled=false;click('b');assert.equal(control.selected(),'');enabled=true;
+control.clear();assert.equal(input.value,'');assert.equal(list.hidden,true);
+choices=Array.from({length:35},(_,i)=>({id:'m'+i,name:'Member '+i}));
+search('Member');assert.equal((list.innerHTML.match(/role="option"/g)||[]).length,30);assert.match(get('p-status').textContent,/30 of 35/);
+const multi=picker.bind('multi',{multiple:true,items:()=>members,onSelect:p=>selected.push(p.id)});
+const mi=get('multi-search');mi.value='19';mi.oninput();get('multi-suggestions').onclick({target:{closest:()=>({dataset:{personnelChoice:'b'}})}});
+assert.equal(mi.value,'');assert.equal(multi.selected(),'');assert.equal(selected.at(-1),'b');
+assert.ok(prevented>0);
+console.log('PASS: shared autocomplete, keyboard navigation, duplicate names, identifier search, explicit selection, stale identity clearing, safe markup, scope recheck and batch reset.');

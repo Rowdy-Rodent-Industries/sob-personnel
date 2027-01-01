@@ -38,44 +38,16 @@ window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
    try{const r=await rpc('dossier',{id});if(token!==session||!getSnapshot()||!visible(id))return '';return panel('Disciplinary actions · private',(r.cases||[]).map(c=>caseMarkup(c)).join('')||'<p class="muted small">No disciplinary actions recorded.</p>');}
    catch{return '';}
  }
- // The member picker searches the already-authorized personnel snapshot.
- const memberLabel=p=>[p.name,p.personnel_number,p.commando_number?'Commando #'+p.commando_number:'', ['Discharged','Retired'].includes(p.status)?'Archived':''].filter(Boolean).join(' · ');
- function memberMatches(value){
-   const q=value.trim().toLowerCase();
-   if(!q)return [];
-   return (getSnapshot()?.personnel||[]).filter(p=>
-     [p.name,p.personnel_number,p.commando_number].some(v=>String(v??'').toLowerCase().includes(q))
-   ).sort((a,b)=>String(a.name).localeCompare(String(b.name))||String(a.personnel_number).localeCompare(String(b.personnel_number)));
- }
- function memberResults(value){
-   if(!value.trim())return '<p class="small muted">Start typing to find a member.</p>';
-   const matches=memberMatches(value);
-   if(!matches.length)return '<p class="small muted">No matching personnel.</p>';
-   return '<p class="small muted">'+matches.length+' matching member'+(matches.length===1?'':'s')+(matches.length>30?' · showing first 30; refine your search':'')+'</p>'+
-     '<div class="da-member-matches">'+matches.slice(0,30).map(p=>'<button type="button" class="da-member-match" data-da-member="'+esc(p.id)+'">'+esc(memberLabel(p))+'</button>').join('')+'</div>';
- }
- function selectedMember(){
-   return (getSnapshot()?.personnel||[]).find(p=>p.id===selectedMemberId);
- }
- function selectMember(id){
-   const p=(getSnapshot()?.personnel||[]).find(x=>x.id===id);
-   if(!p)return;
-   selectedMemberId=p.id;
-   $('da-person-search').value=p.name;
-   $('da-member-results').innerHTML='<div class="da-member-selected"><span><strong>Selected:</strong> '+esc(memberLabel(p))+'</span><button type="button" class="btn" data-da-clear-member>Change</button></div>';
-   $('da-person-search').focus();
- }
- function resetMember(){
-   selectedMemberId=null;
-   $('da-person-search').value='';
-   $('da-member-results').innerHTML=memberResults('');
- }
+ const picker=window.SOBPersonnelAutocomplete;
+ let memberPicker=null;
+ function selectedMember(){return (getSnapshot()?.personnel||[]).find(p=>p.id===selectedMemberId);}
+ function resetMember(){selectedMemberId=null;memberPicker?.clear(false);}
  function caseList(){
    const q=term.trim().toLowerCase();
    return cases.filter(c=>[number(c.da_number),c.name,c.personnel_number,c.level,c.rule_reference,sectionName(c.rule_section)].join(' ').toLowerCase().includes(q)).map(c=>caseMarkup(c,true)).join('')||'<p class="muted">No matching disciplinary actions.</p>';
  }
  function form(){return '<form id="da-form"><p class="small muted">DA number assigned automatically when saved. Only leadership and the subject can view this case.</p><div class="personnel-fields">'+
-  '<div class="da-member-picker"><label for="da-person-search">Find personnel<input id="da-person-search" type="search" autocomplete="off" placeholder="Name, Clone ID or Commando #" aria-describedby="da-member-results"></label><div id="da-member-results" aria-live="polite">'+memberResults('')+'</div></div>'+
+  picker.markup('da-person','Find personnel')+
   '<label>Level<select id="da-level" required><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option></select></label>'+
   '<label>Constitution section<select id="da-section">'+sections.map(s=>'<option value="'+s[0]+'">'+esc(s[1])+'</option>').join('')+'</select></label>'+
   '<label>Rule number / reference<input id="da-rule" required maxlength="500" placeholder="e.g. General Rules 3"></label></div>'+
@@ -93,6 +65,7 @@ window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
    close();if(!leadership)return;active=true;const token=epoch;
    content.innerHTML='<div class="pagehead"><h1>Disciplinary actions</h1></div><p class="live-error" id="da-message" role="status"></p>'+
     panel('Log disciplinary action',form())+panel('DA register','<label>Search cases<input id="da-register-search" type="search" placeholder="DA number, name, rule or level"></label><div id="da-register-list"><p>Loading…</p></div>');
+   memberPicker=picker.bind('da-person',{items:()=> (getSnapshot()?.personnel||[]).map(picker.member),canInteract:()=>active&&leadership&&!busy,onSelect:p=>{selectedMemberId=p.id;},onClear:()=>{selectedMemberId=null;}});
    try{await reload(token);}catch(e){if(active&&token===epoch)message(e.message||'Unable to load register.');}
  }
  function validateFiles(files){if(files.length>10)throw Error('Upload at most 10 images at a time.');for(const f of files)if(!mime.has(f.type)||f.size>10485760||!f.size)throw Error('Use PNG, JPEG, WebP or GIF images no larger than 10 MB each.');}
@@ -107,14 +80,7 @@ window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
  }
  document.addEventListener('input',e=>{
    if(!active)return;
-   if(e.target.id==='da-person-search'&&!busy){selectedMemberId=null;$('da-member-results').innerHTML=memberResults(e.target.value);}
    if(e.target.id==='da-register-search'){term=e.target.value;$('da-register-list').innerHTML=caseList();}
- });
- document.addEventListener('keydown',e=>{
-   if(active&&e.target.id==='da-person-search'&&e.key==='Enter'){
-     e.preventDefault();
-     $('da-member-results').querySelector('[data-da-member]')?.focus();
-   }
  });
  document.addEventListener('change',e=>{if(active&&e.target.id==='da-section')$('da-constitution').innerHTML=ruleLink(e.target.value)+' · '+link(source,'Constitution source');});
  document.addEventListener('submit',async e=>{
@@ -140,11 +106,6 @@ window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
    finally{if(token===epoch){busy=false;if(submit)submit.disabled=false;$('da-person-search').disabled=false;}}
  });
  document.addEventListener('click',async e=>{
-   if(active&&leadership&&!busy){
-     const pick=e.target.closest('[data-da-member]');
-     if(pick){selectMember(pick.dataset.daMember);return;}
-     if(e.target.closest('[data-da-clear-member]')){resetMember();$('da-person-search').focus();return;}
-   }
    const download=e.target.closest('[data-da-download]');
    if(download&&getSnapshot()){
      const token=session;

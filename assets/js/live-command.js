@@ -2,7 +2,7 @@
 
 // Live S-Shop staffing, readiness dashboard and private notification inbox.
 window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})=>{
-  const $=id=>document.getElementById(id), snap=()=>getSnapshot();
+  const $=id=>document.getElementById(id), snap=()=>getSnapshot(), picker=window.SOBPersonnelAutocomplete;
   const admin=()=>snap()?.access?.administrator===true;
   const auditor=()=>admin()||snap()?.access?.audit_admin===true;
   const brigade=()=>admin()||snap()?.access?.brigade===true;
@@ -38,10 +38,7 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     show((team?'Edit team':'Add team')+' · '+shop.name,'<form id="command-team-form">'+label('Team name','<input id="command-team-name" required maxlength="80" value="'+esc(team?.name||'')+'">')+'<button class="btn primary" type="submit">Save team</button></form>'+message);
     mode=team?'rename_team':'create_team';currentShop=shopId;currentTeam=teamId;
   }
-  function staffOptions(term=''){
-    const q=term.toLowerCase().trim();
-    return [{id:'',name:'Select personnel'},...snap().personnel.filter(p=>permitted(p)&&[p.name,p.personnel_number].join(' ').toLowerCase().includes(q)).map(p=>({id:p.id,name:p.personnel_number+' · '+p.name}))];
-  }
+  function staffOptions(){return snap().personnel.filter(permitted).map(picker.member);}
   function membershipFields(){
     const p=snap().personnel.find(p=>p.id===currentPerson);
     if(!p||!permitted(p)){prior=[];return '<p class="muted">Choose a member to edit assignments.</p>';}
@@ -55,8 +52,9 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   }
   function staffEditor(personId='',shopId=''){
     if(!shopManager())return;
-    show('S-Shop assignments','<form id="command-staff-form">'+label('Search personnel','<input type="search" id="command-person-search" placeholder="Name or personnel number">')+label('Personnel',select('command-person',staffOptions(),personId))+'<div id="command-memberships"></div></form>'+message);
-    mode='save_memberships';currentPerson=personId;currentShop=shopId;$('command-memberships').innerHTML=membershipFields();
+    show('S-Shop assignments','<form id="command-staff-form">'+picker.markup('command-person')+'<div id="command-memberships"></div></form>'+message);
+    mode='save_memberships';currentPerson=staffOptions().some(p=>p.id===personId)?personId:'';currentShop=shopId;$('command-memberships').innerHTML=membershipFields();
+    picker.bind('command-person',{items:staffOptions,initial:currentPerson,canInteract:()=>!busy,onSelect:p=>{currentPerson=p.id;$('command-memberships').innerHTML=membershipFields();},onClear:()=>{currentPerson='';$('command-memberships').innerHTML=membershipFields();}});
   }
   async function save(action,data){
     if(busy)return;busy=true;const request=epoch;notice('Saving…');
@@ -225,16 +223,15 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(e.target.id==='paperwork-audit-form'){e.preventDefault();loadAuditDashboard(0);}
     if(e.target.id==='command-callsign-form'){e.preventDefault();const id=$('command-callsign-element').value;if(!callsignAllowed.includes(id)||!belongs(id,$('command-callsign-company').value)){notice('Select an authorized company and element.');return;}const old=element(id)?.callsign||'';save('set_callsign',{element_id:id,callsign:$('command-callsign-value').value,previous_callsign:old});}
     if(e.target.id==='command-team-form'){e.preventDefault();save(mode,{shop_id:currentShop,team_id:currentTeam,name:$('command-team-name').value});}
-    if(e.target.id==='command-staff-form'){e.preventDefault();if(!currentPerson)return;
+    if(e.target.id==='command-staff-form'){e.preventDefault();if(!currentPerson||!staffOptions().some(p=>p.id===currentPerson))return;
       const memberships=Array.from(body().querySelectorAll('[data-shop-check]:checked')).map(c=>({shop_id:c.dataset.shopCheck,team_id:$('command-team-'+c.dataset.shopCheck).value||null,title:$('command-title-'+c.dataset.shopCheck).value.trim()||null}));
       save('save_memberships',{personnel_id:currentPerson,memberships,previous_memberships:prior});}
   });
-  document.addEventListener('input',e=>{if(e.target.id==='command-audit-search'){auditTerm=e.target.value;}if(e.target.id==='command-person-search'){const list=staffOptions(e.target.value);if(!list.some(p=>p.id===currentPerson)){currentPerson='';$('command-memberships').innerHTML=membershipFields();}$('command-person').innerHTML=opts(list,currentPerson);}});
+  document.addEventListener('input',e=>{if(e.target.id==='command-audit-search'){auditTerm=e.target.value;}});
   document.addEventListener('change',e=>{
     if(e.target.id==='command-callsign-company'){$('command-callsign-element').innerHTML=opts(callsignOptions(e.target.value));$('command-callsign-element').value='';fillCallsign();}
     if(e.target.id==='command-callsign-element')fillCallsign();
     if(e.target.id==='command-audit-search')auditEditor(0);
-    if(e.target.id==='command-person'){currentPerson=e.target.value;$('command-memberships').innerHTML=membershipFields();}
     if(e.target.id==='command-scope-group'){scopeGroup=e.target.value;scopeId='';$('command-scope-element').innerHTML=opts(scopeOptions(scopeGroup));loadDashboard();}
     if(e.target.id==='command-scope-element'){scopeId=e.target.value;loadDashboard();}
   });

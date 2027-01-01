@@ -3,11 +3,14 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const nodes=new Map(),events={},calls=[];
 const get=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',open:false,showModal(){this.open=true;},close(){this.open=false;},addEventListener(){},querySelectorAll(){return [];}});return nodes.get(id);};
 const window={confirm:()=>true};
-vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/js/role-views.js'),'utf8'),{window,document:{getElementById:get,addEventListener(e,f){events[e]=f;}}});
+vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/js/personnel-autocomplete.js'),'utf8')+'\n'+fs.readFileSync(path.join(__dirname,'../assets/js/role-views.js'),'utf8'),{window,document:{getElementById:get,addEventListener(e,f){events[e]=f;}}});
 const snapshot={access:{scope_elements:['sq'],administrator:false,brigade:false},elements:[{id:'sob',kind:'brigade',name:'SOB'},{id:'arca',kind:'company',name:'Arca',parent_id:'sob'},{id:'sq',kind:'squad',name:'Squad',parent_id:'arca'},{id:'other',kind:'squad',name:'Other',parent_id:'arca'}],billet_slots:[{id:'one',element_id:'sq',title:'Trooper',seat_number:1},{id:'two',element_id:'other',title:'CO',seat_number:1}],personnel:[{id:'a',name:'Alice',personnel_number:'0001',rank:'Recruit',status:'Active',can_manage:true, etc:0},{id:'b',name:'Bob',personnel_number:'0002',status:'Active',can_manage:false}]};
 let progression={service_stars:['Bronze Service Star','Silver Service Star','bronze service star']};
 const editor=window.SOBRoleViews({getSnapshot:()=>snapshot,esc:x=>String(x??'').replaceAll('<','&lt;'),elementName:id=>id,refresh:async()=>{},progress:async()=>progression,rpc:async(action,data)=>{calls.push({action,data});if(action==='lead_detail')return {rank_id:'recruit',status:'Active',revision:'2026-01-01',ranks:[{id:'recruit',name:'Recruit'}]};if(action==='roles')return {linked:[{personnel_id:'a',name:'Alice',number:'0001'},{personnel_id:'b',name:'Bob',number:'0002'}],grants:[{id:'manual-b',personnel_id:'b',name:'Bob',role_id:'trainer',scope_element_id:null}],inherited:[{personnel_id:'a',name:'Alice',role_id:'leadership',scope_element_id:'sq',billet:'Squad Lead'}]};if(action==='reserve_requests')return {eligible:true,own:[],pending:[{id:'r1',name:'Bob',number:'0002',state:'Pending',reason:'<reason>'}]};if(action==='dossier')return {training:[],awards:[{name:'Republic Cross',date:'2026-01-01'},{name:'Bronze Service Star',date:'2025-07-01'},{name:'Silver Service Star',date:'2026-01-01'},{name:'Gold Service Star',date:'2026-07-01'}],assessments:[{name:'Passed test',result:'Passed'}],history:[]};return {saved:true};}});
 const ready=()=>new Promise(r=>setImmediate(r));
+
+const searchPicker=(id,q)=>{const input=get(id+'-search');input.value=q;input.oninput();return get(id+'-suggestions').innerHTML;};
+const choosePicker=(id,pid)=>get(id+'-suggestions').onclick({target:{closest:()=>({dataset:{personnelChoice:pid}})}});
 (async()=>{
  await editor.leadEdit('b');assert.equal(calls.length,0);
  await editor.leadEdit('a');assert.equal(calls.at(-1).action,'lead_detail');
@@ -39,8 +42,8 @@ const ready=()=>new Promise(r=>setImmediate(r));
  await editor.dossier('b');assert.match(get('role-dialog-body').innerHTML,/Billeted into Warden<span>Complete<\/span>/);assert.doesNotMatch(get('role-dialog-body').innerHTML,/Billeted into a squad or command staff/);
  await editor.roles();assert.match(get('role-dialog-body').innerHTML,/Grant role/);assert.match(get('role-dialog-body').innerHTML,/S-Shop Lead/);assert.match(get('role-dialog-body').innerHTML,/Audit Administrator/);
  assert.match(get('role-dialog-body').innerHTML,/Inherited from billet · Squad Lead/);assert.match(get('role-dialog-body').innerHTML,/Manually assigned/);assert.equal((get('role-dialog-body').innerHTML.match(/data-role-action="revoke"/g)||[]).length,1);
- events.input({target:{id:'grant-person-search',value:'0001'}});assert.match(get('grant-person').innerHTML,/Alice/);assert.doesNotMatch(get('grant-person').innerHTML,/Bob/);
- get('grant-person').value='a';
+ assert.match(searchPicker('grant-person','0001'),/Alice/);assert.doesNotMatch(searchPicker('grant-person','0001'),/Bob/);
+ choosePicker('grant-person','a');assert.equal(get('grant-person').value,'a');assert.match(get('grant-existing').innerHTML,/Inherited from billet/);
  events.change({target:{dataset:{grantRole:'leadership'},checked:true}});
  events.change({target:{id:'grant-group',value:'arca'}});assert.match(get('grant-scope-options').innerHTML,/sq/);
  events.change({target:{dataset:{grantScope:'sq'},checked:true}});

@@ -3,8 +3,9 @@
 // Attendance pages, member reports, automatic RSVP status and command register.
 window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})=>{
  const $=id=>document.getElementById(id);
- const snap=()=>getSnapshot();
- let page=null,epoch=0,operation=null,selectedDate='',detail=null,index=null,busy=false,search='',strikeFilter='Strikes only',strikeRows=[],reportPerson='',reportGroup='',personSearch='',extraSearch='',extraPerson='';
+ const snap=()=>getSnapshot(), picker=window.SOBPersonnelAutocomplete;
+ let reportPicker=null,extraPicker=null;
+ let page=null,epoch=0,operation=null,selectedDate='',detail=null,index=null,busy=false,search='',strikeFilter='Strikes only',strikeRows=[],reportPerson='',reportGroup='',extraPerson='';
  const opts=(a,value='')=>a.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===value?' selected':'')+'>'+esc(x.name)+'</option>').join('');
  const select=(id,a,value='')=>'<select id="'+id+'">'+opts(a,value)+'</select>';
  const label=(t,h)=>'<label>'+esc(t)+h+'</label>';
@@ -67,21 +68,19 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
    return [{id:'',name:'Select actual element'},...list.map(id=>({id,name:labelElement(id)}))];
  }
  function personOptions(){
-   const t=personSearch.toLowerCase().trim();
-   return [{id:'',name:'Select personnel'},{id:'guest',name:'Non-member guest'},...snap().personnel.filter(p=>!['Discharged','Retired'].includes(p.status)&&(!reportGroup||(reportGroup==='unbilleted'?!slot(p):groupOf(slot(p)?.element_id)===reportGroup))&&[p.name,p.personnel_number].join(' ').toLowerCase().includes(t)).map(p=>({id:p.id,name:p.personnel_number+' · '+p.name}))];
+   return [{id:'guest',name:'Non-member guest',detail:'Enter the guest name separately'},...snap().personnel.filter(p=>!['Discharged','Retired'].includes(p.status)&&(!reportGroup||(reportGroup==='unbilleted'?!slot(p):groupOf(slot(p)?.element_id)===reportGroup))).map(picker.member)];
  }
  function reportForm(){
    return step(3,'Submit attendance','<p class="muted small">Any member can submit attendance for any operation element, including members visiting from another company and non-member guests. Leadership reviews the report before it changes official attendance.</p>'+
     '<form id="att-report"><div class="record-filters">'+label('Personnel company / HQ',select('att-report-group',[{id:'',name:'All groups'},{id:'unbilleted',name:'Unbilleted / reserves'},...snap().elements.filter(e=>getElement(e.parent_id)?.kind==='brigade')],reportGroup))+
-    label('Search name or number','<input id="att-person-search" type="search" value="'+esc(personSearch)+'">')+
-    label('Personnel',select('att-person',personOptions(),reportPerson))+
+    picker.markup('att-person','Personnel or guest','Name, Clone ID, Commando # or guest')+
     label('Guest name (only for non-member guest)','<input id="att-guest" maxlength="80" placeholder="Guest name">')+
     label('Actual operation element',select('att-element',elementOptions()))+
     label('Attendance',select('att-status',stateOptions,'Present'))+'</div><button class="btn primary" type="submit">Submit report</button></form>');
  }
  function extraOptions(){
-   const t=extraSearch.trim().toLowerCase(),existing=new Set(detail.rows.map(r=>r.personnel_id));
-   return [{id:'',name:'Select extra personnel'},...snap().personnel.filter(p=>!existing.has(p.id)&&!['Discharged','Retired'].includes(p.status)&&(!p.joined_on||p.joined_on<=detail.date)&&[p.name,p.personnel_number,p.commando_number].join(' ').toLowerCase().includes(t)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>({id:p.id,name:p.personnel_number+' · '+p.name}))];
+   const existing=new Set(detail.rows.map(r=>r.personnel_id));
+   return snap().personnel.filter(p=>!existing.has(p.id)&&!['Discharged','Retired'].includes(p.status)&&(!p.joined_on||p.joined_on<=detail.date)).map(picker.member);
  }
  function canAddExtras(){return !!(index.leader&&detail&&index.operations.find(o=>o.id===operation)?.company&&!detail.cancelled&&detail.date<=localDate()&&elementOptions(true).length>1);}
  function hasUnsavedRosterEdits(){
@@ -94,8 +93,7 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
  function extrasForm(){
    if(!canAddExtras())return '';
    return '<details class="attendance-correction"><summary>Add extra personnel / walk-ins</summary><form id="att-extra"><p class="small muted">Add a member who is not already on the roster, including reserves and visitors from other companies. This immediately saves the extra member’s verified attendance; save any roster edits first.</p><div class="record-filters">'+
-    label('Search name or number','<input id="att-extra-search" type="search" value="'+esc(extraSearch)+'">')+
-    label('Personnel',select('att-extra-person',extraOptions(),extraPerson))+
+    picker.markup('att-extra-person','Extra personnel')+
     label('Actual operation element',select('att-extra-element',elementOptions(true)))+
     label('Attendance',select('att-extra-status',stateOptions.filter(x=>['Present','Late','Partial'].includes(x.id)),'Present'))+
     '</div><button type="submit" class="btn primary">Add to roster</button></form></details>';
@@ -128,6 +126,10 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
    content.innerHTML=pageHead(index.leader?'Attendance':'Submit attendance')+operationControls()+
      (detail?syncControls()+(detail.cancelled?step(3,'Submit attendance','<p class="att-pending">Operation cancelled.</p>'):detail.date<=localDate()?reportForm():step(3,'Submit attendance','<p class="muted">Attendance submission opens on the operation date.</p>'))+
       step(4,'Review operation roster',extrasForm()+label('Search roster','<input id="att-search" type="search" value="'+esc(search)+'" placeholder="Search name, RSVP or attendance">')+'<div id="att-rows">'+rows()+'</div>')+reports():'');
+   reportPicker=null;extraPicker=null;
+   if(detail&&!detail.cancelled&&detail.date<=localDate())reportPicker=picker.bind('att-person',{items:personOptions,initial:reportPerson,canInteract:()=>!busy,onSelect:p=>{reportPerson=p.id;},onClear:()=>{reportPerson='';}});
+   if(canAddExtras())extraPicker=picker.bind('att-extra-person',{items:extraOptions,initial:extraPerson,canInteract:()=>!busy,onSelect:p=>{extraPerson=p.id;},onClear:()=>{extraPerson='';}});
+
  }
  function strikeTable(){
    const q=search.toLowerCase().trim();
@@ -158,21 +160,17 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
  document.addEventListener('input',e=>{
    if(!page)return;
    if(e.target.id==='att-search'){search=e.target.value;if(page==='strikes')$('att-strikes').innerHTML=strikeTable();else $('att-rows').innerHTML=rows();}
-   if(e.target.id==='att-person-search'){personSearch=e.target.value;$('att-person').innerHTML=opts(personOptions(),reportPerson);}
-   if(e.target.id==='att-extra-search'&&detail){extraSearch=e.target.value;extraPerson='';$('att-extra-person').innerHTML=opts(extraOptions());}
  });
  document.addEventListener('change',async e=>{
    if(!page||busy)return;
    if(e.target.id==='att-strike-filter'){strikeFilter=e.target.value;$('att-strikes').innerHTML=strikeTable();}
-   if(e.target.id==='att-report-group'){reportGroup=e.target.value;reportPerson='';$('att-person').innerHTML=opts(personOptions());}
-   if(e.target.id==='att-person')reportPerson=e.target.value;
-   if(e.target.id==='att-extra-person')extraPerson=e.target.value;
+   if(e.target.id==='att-report-group'){reportGroup=e.target.value;reportPerson='';reportPicker?.clear(false);}
    if(e.target.id==='att-date'||e.target.id==='att-company'){
      if(!e.target.value)return;
      const chosen=e.target.id==='att-company'?companies().find(c=>c.id===e.target.value):null;
      if(e.target.id==='att-company'&&!chosen)return;
      selectedDate=chosen?companyDate(selectedDate,chosen):e.target.value;
-     extraSearch='';extraPerson='';search='';
+     extraPerson='';reportPerson='';search='';
      operation=index.operations.find(o=>o.date===selectedDate)?.id||null;
      const request=++epoch;detail=null;render();
      try{if(operation){const loaded=await rpc('detail',{operation_id:operation});if(request===epoch){detail=loaded;render();}}}catch(err){if(request===epoch)message(err.message);}
@@ -198,11 +196,12 @@ window.SOBAttendance=({getSnapshot,content,esc,elementName,rpc,onChange=()=>{}})
      if(hasUnsavedRosterEdits()){message('Save your roster edits before adding a walk-in.');return;}
      const who=$('att-extra-person').value,actual=$('att-extra-element').value,att=$('att-extra-status').value;
      if(!who||!extraOptions().some(p=>p.id===who)||!actual||!elementOptions(true).some(x=>x.id===actual)||!['Present','Late','Partial'].includes(att)){message('Choose extra personnel, an actual element and an attended status.');return;}
-     extraSearch='';extraPerson='';write('official',{personnel_id:who,guest_name:null,actual_element:actual,attendance:att});
+     extraPerson='';write('official',{personnel_id:who,guest_name:null,actual_element:actual,attendance:att});
    }
-   if(e.target.id==='att-report'){e.preventDefault();const who=$('att-person').value;if(!who){message('Choose a member or non-member guest.');return;}write('report',{personnel_id:who==='guest'?null:who,guest_name:who==='guest'?$('att-guest').value:null,actual_element:$('att-element').value,attendance:$('att-status').value});}
+   if(e.target.id==='att-report'){e.preventDefault();const who=$('att-person').value;if(!who||!personOptions().some(p=>p.id===who)){message('Choose a member or non-member guest.');return;}write('report',{personnel_id:who==='guest'?null:who,guest_name:who==='guest'?$('att-guest').value:null,actual_element:$('att-element').value,attendance:$('att-status').value});}
    if(e.target.id==='att-manual'){e.preventDefault();try{const entries=JSON.parse($('att-json').value);if(!Array.isArray(entries))throw Error('Expected JSON array.');write('manual_import',{rows:entries,final:$('att-final').checked});}catch(err){message(err.message);}}
    if(e.target.id==='att-coverage'){e.preventDefault();write('confirm_month',{month:$('att-month').value+'-01',confirmed:$('att-confirm').checked});}
  });
  return {open,close};
 };
+
