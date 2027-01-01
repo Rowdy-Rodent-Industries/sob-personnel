@@ -57,6 +57,35 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  assert.match(b.get('live-content').innerHTML,/Dossier/);
  b.go('leaderboard');assert.match(b.get('live-content').innerHTML,/No operation statistics recorded/);
  b.go('shops');assert.match(b.get('live-content').innerHTML,/S-Shops/);
+ // Sort by Head, Lead, then member name inside each group; preserve the saved team order and multi-team assignments.
+ const shopData={...member,shops:[{id:'S-4',name:'Development'}],
+  teams:[{id:'textures',shop_id:'S-4',name:'Textures',sort_order:1},{id:'coding',shop_id:'S-4',name:'Coding',sort_order:2}],
+  personnel:[...member.personnel,...[
+   ['a','Aaron'],['b','Bella'],['c','Charlie'],['d','Dana'],['x','Xavier'],['y','Yvonne'],['z','Zelda'],['l','Liam'],['e','Evan']
+  ].map(([id,name])=>({id,name,rank:'Trooper',status:'Active'}))],
+  shop_members:[
+   {personnel_id:'b',shop_id:'S-4',team_id:'textures',title:'Texturer'},
+   {personnel_id:'y',shop_id:'S-4',team_id:'textures',title:'team LEAD'},
+   {personnel_id:'a',shop_id:'S-4',team_id:'textures',title:'Leadership training'},
+   {personnel_id:'z',shop_id:'S-4',team_id:'textures',title:'Head Texturer'},
+   {personnel_id:'x',shop_id:'S-4',team_id:'textures',title:'Lead Artist'},
+   {personnel_id:'y',shop_id:'S-4',team_id:'coding',title:'Coder'},
+   {personnel_id:'c',shop_id:'S-4',team_id:'coding',title:'<Lead Coder>'},
+   {personnel_id:'d',shop_id:'S-4',team_id:'coding',title:null},
+   {personnel_id:'e',shop_id:'S-4',team_id:null,title:'Staff'},
+   {personnel_id:'l',shop_id:'S-4',team_id:null,title:'Department Head'}
+  ]};
+ b=await boot({data:shopData});b.go('shops');
+ const shopHtml=b.get('live-content').innerHTML;
+ assert.match(shopHtml,/Department staff \/ no team[\s\S]*Liam[\s\S]*Department Head[\s\S]*Evan[\s\S]*<h3>Textures<\/h3>[\s\S]*Zelda[\s\S]*Xavier[\s\S]*Yvonne[\s\S]*Aaron[\s\S]*Bella[\s\S]*<h3>Coding<\/h3>[\s\S]*Charlie[\s\S]*Dana[\s\S]*Yvonne/);
+ assert.equal((shopHtml.match(/>Yvonne /g)||[]).length,2);
+ assert.match(shopHtml,/shop-title-head">Department Head<\/span>/);
+ assert.match(shopHtml,/shop-title-lead">team LEAD<\/span>/);
+ assert.match(shopHtml,/shop-title-lead">&lt;Lead Coder&gt;<\/span>/);
+ assert.match(shopHtml,/muted small">· Leadership training<\/span>/);
+ assert.doesNotMatch(shopHtml,/<Lead Coder>/);
+ assert.equal(b.get('nav-dashboard').hidden,true);
+
  const billetLead={...member,access:{...member.access,attendance_leadership:true,attendance_scope_elements:['alpha']}};
  b=await boot({data:billetLead});assert.equal(b.get('nav-attendance').hidden,false);assert.equal(b.get('nav-dashboard').hidden,true);assert.equal(b.get('nav-roles').hidden,true);assert.equal(b.get('nav-training').hidden,true);
  b.go('personnel');assert.doesNotMatch(b.get('live-content').innerHTML,/data-action="edit-person"/);
@@ -115,6 +144,6 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  b.signOutEvent();resolve({data:snapshot,error:null});await ready();
  assert.equal(b.get('live-navigation').hidden,true);
  assert.match(b.get('live-content').innerHTML,/session has ended/);
- console.log('PASS: live directory isolated from demo, RPC-only reads, tree, vacancy, escaped names, search, archive filter, denied access and sign-out race.');
+ console.log('PASS: live directory isolated from demo, RPC-only reads, tree, vacancy, escaped names, S-Shop title priority, saved team order, search, archive filter, denied access and sign-out race.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

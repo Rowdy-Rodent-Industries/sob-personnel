@@ -232,12 +232,33 @@
     return pageHead('Leaderboard','Recorded operation statistics.')+panel('Operation totals','<div class="live-table-wrap"><table class="live-table"><thead><tr><th>Name</th><th>Enemy eliminations</th><th>Vehicle kills</th><th>Medical revives</th></tr></thead><tbody>'+
       (scores.length?scores.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.enemy_eliminations)+'</td><td>'+esc(s.vehicle_kills)+'</td><td>'+esc(s.medical_revives)+'</td></tr>').join(''):'<tr><td colspan="4">No operation statistics recorded.</td></tr>')+'</tbody></table></div>');
   }
+  // Titles affect presentation only, never permissions or stored team order.
+  function shopTitlePriority(title) {
+    if (/\bhead\b/i.test(title||'')) return 0;
+    if (/\blead\b/i.test(title||'')) return 1;
+    return 2;
+  }
   function shops() {
+    const people=new Map(snapshot.personnel.map(p=>[p.id,p]));
     return pageHead('S-Shops','Teams and assigned members.')+'<p id="shop-message" class="live-error" role="status"></p><div class="live-org-grid">'+(snapshot.shops||[]).map(shop=>{
-      const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id);
+      const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id&&people.has(m.personnel_id));
       const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
-      const group=(id,name)=>'<div class="row between"><h3>'+esc(name)+'</h3>'+(id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat"><span>'+esc(p.name)+(m.title?' <span class="muted small">· '+esc(m.title)+'</span>':'')+'</span>'+(command?.membershipButton(p,'Edit membership')||'')+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
-      return panel(shop.id+' · '+shop.name,teams.map(t=>group(t.id,t.name)).join('')+group(null,'Department staff / no team')+(command?.shopControls(shop)||''));
+      const groupMembers=id=>members.filter(m=>(m.team_id||null)===id).sort((a,b)=>
+        shopTitlePriority(a.title)-shopTitlePriority(b.title)||
+        people.get(a.personnel_id).name.localeCompare(people.get(b.personnel_id).name,undefined,{sensitivity:'base'})||
+        String(a.title||'').localeCompare(String(b.title||''))||
+        a.personnel_id.localeCompare(b.personnel_id));
+      const group=(id,name,rows=groupMembers(id))=>'<div class="row between"><h3>'+esc(name)+'</h3>'+
+        (id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+
+        (rows.map(m=>{
+          const p=people.get(m.personnel_id),priority=shopTitlePriority(m.title);
+          const title=m.title?(priority<2?'<span class="shop-title '+(priority===0?'shop-title-head':'shop-title-lead')+'">'+esc(m.title)+'</span>':'<span class="muted small">· '+esc(m.title)+'</span>'):'';
+          return '<div class="live-seat"><span class="shop-member-name">'+esc(p.name)+(title?' '+title:'')+'</span>'+(command?.membershipButton(p,'Edit membership')||'')+'</div>';
+        }).join('')||'<p class="muted small">No assigned members.</p>');
+      const staff=groupMembers(null),staffGroup=group(null,'Department staff / no team',staff);
+      const teamGroups=teams.map(t=>group(t.id,t.name)).join('');
+      // Department staff sit above teams when assigned; keep an empty staff group at the end.
+      return panel(shop.id+' · '+shop.name,(staff.length?staffGroup+teamGroups:teamGroups+staffGroup)+(command?.shopControls(shop)||''));
     }).join('')+'</div>';
   }
   function audit(){return pageHead('Audit dashboard','Paperwork completion and record review.')+(command?.auditDashboardShell()||'');}
