@@ -108,6 +108,21 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  await commandApi.refresh();assert.match(b.get('live-content').innerHTML,/Add team S-4/);assert.doesNotMatch(b.get('live-content').innerHTML,/shop-overview-card/);
  b.go('shops');assert.match(b.get('live-content').innerHTML,/shop-overview-card/);
 
+
+ // Each shop uses its configured title order and overview visibility, not inferred seniority.
+ const configured={...shopData,shop_members:shopData.shop_members.map(m=>m.personnel_id==='a'?{...m,title:'Texturer'}:m),
+  shop_titles:['Texturer','Lead Artist','Head Texturer','team LEAD','<Lead Coder>','Coder','Department Head','Staff'].map((name,i)=>({id:'title-'+i,shop_id:'S-4',name,sort_order:i+1,show_on_overview:['Texturer','Lead Artist','<Lead Coder>','Department Head'].includes(name)}))};
+ b=await boot({data:configured});b.go('shops');
+ const customOverview=b.get('live-content').innerHTML;
+ assert.match(customOverview,/Aaron[\s\S]*Bella[\s\S]*Xavier/);
+ assert.doesNotMatch(customOverview,/Zelda|Yvonne/);
+ assert.match(customOverview,/shop-title-lead">Texturer<\/span>/);
+ switchShop('S-4');
+ const customDetail=b.get('shop-content').innerHTML;
+ assert.match(customDetail,/<h3>Textures<\/h3>[\s\S]*Aaron[\s\S]*Bella[\s\S]*Xavier[\s\S]*Zelda[\s\S]*Yvonne/);
+ assert.match(customDetail,/muted small">· Head Texturer<\/span>/);
+ assert.equal(b.get('nav-dashboard').hidden,true);
+
  const billetLead={...member,access:{...member.access,attendance_leadership:true,attendance_scope_elements:['alpha']}};
  b=await boot({data:billetLead});assert.equal(b.get('nav-attendance').hidden,false);assert.equal(b.get('nav-dashboard').hidden,true);assert.equal(b.get('nav-roles').hidden,true);assert.equal(b.get('nav-training').hidden,true);
  b.go('personnel');assert.doesNotMatch(b.get('live-content').innerHTML,/data-action="edit-person"/);
@@ -166,6 +181,6 @@ async function boot({user={identities:[{provider:'discord'}]},data=snapshot,erro
  b.signOutEvent();resolve({data:snapshot,error:null});await ready();
  assert.equal(b.get('live-navigation').hidden,true);
  assert.match(b.get('live-content').innerHTML,/session has ended/);
- console.log('PASS: live directory isolated from demo, RPC-only reads, tree, vacancy, escaped names, S-Shop overview, isolated detail, unique member count, title priority, saved team order, search, archive filter, denied access and sign-out race.');
+ console.log('PASS: live directory isolated from demo, RPC-only reads, tree, vacancy, escaped names, S-Shop overview, isolated detail, unique member count, configurable title priority and overview visibility, saved team order, search, archive filter, denied access and sign-out race.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

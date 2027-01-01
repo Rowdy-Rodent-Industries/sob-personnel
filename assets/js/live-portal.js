@@ -233,45 +233,53 @@
       (scores.length?scores.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.enemy_eliminations)+'</td><td>'+esc(s.vehicle_kills)+'</td><td>'+esc(s.medical_revives)+'</td></tr>').join(''):'<tr><td colspan="4">No operation statistics recorded.</td></tr>')+'</tbody></table></div>');
   }
   // Titles affect presentation only, never permissions or stored team order.
-  function shopTitlePriority(title) {
+  function legacyShopTitlePriority(title) {
     if (/\bhead\b/i.test(title||'')) return 0;
     if (/\blead\b/i.test(title||'')) return 1;
     return 2;
   }
+  function shopTitlePriority(title,catalog) {
+    const configured=catalog.get(title);
+    return configured?Number(configured.sort_order):catalog.size?Number.MAX_SAFE_INTEGER-2+legacyShopTitlePriority(title):legacyShopTitlePriority(title);
+  }
+  function shopTitleOnOverview(title,catalog) {
+    return catalog.has(title)?catalog.get(title).show_on_overview===true:legacyShopTitlePriority(title)<2;
+  }
   function shopRoster(shop,people) {
+    const catalog=new Map((snapshot.shop_titles||[]).filter(t=>t.shop_id===shop.id).map(t=>[t.name,t]));
     const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id&&people.has(m.personnel_id))
-      .sort((a,b)=>shopTitlePriority(a.title)-shopTitlePriority(b.title)||
+      .sort((a,b)=>shopTitlePriority(a.title,catalog)-shopTitlePriority(b.title,catalog)||
         people.get(a.personnel_id).name.localeCompare(people.get(b.personnel_id).name,undefined,{sensitivity:'base'})||
         String(a.title||'').localeCompare(String(b.title||''))||a.personnel_id.localeCompare(b.personnel_id));
     const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
-    return {members,teams,people,staff:members.filter(m=>!m.team_id),
+    return {members,teams,people,catalog,staff:members.filter(m=>!m.team_id),
       memberCount:new Set(members.map(m=>m.personnel_id)).size};
   }
-  function shopTitle(m) {
+  function shopTitle(m,catalog) {
     if(!m.title)return '';
-    const priority=shopTitlePriority(m.title);
-    return priority<2?'<span class="shop-title '+(priority===0?'shop-title-head':'shop-title-lead')+'">'+esc(m.title)+'</span>':'<span class="muted small">· '+esc(m.title)+'</span>';
+    const highlighted=shopTitleOnOverview(m.title,catalog);
+    return highlighted?'<span class="shop-title '+(legacyShopTitlePriority(m.title)===0?'shop-title-head':'shop-title-lead')+'">'+esc(m.title)+'</span>':'<span class="muted small">· '+esc(m.title)+'</span>';
   }
-  function shopMemberLabel(m,people) {
-    const title=shopTitle(m);
+  function shopMemberLabel(m,people,catalog) {
+    const title=shopTitle(m,catalog);
     return '<span class="shop-member-name">'+esc(people.get(m.personnel_id).name)+(title?' '+title:'')+'</span>';
   }
   function shopOverviewCard(shop,roster) {
     const leadership=(name,rows)=>{
-      const leads=rows.filter(m=>shopTitlePriority(m.title)<2);
-      return leads.length?'<span class="shop-overview-lead-group"><strong>'+esc(name)+'</strong>'+leads.map(m=>shopMemberLabel(m,roster.people)).join('')+'</span>':'';
+      const leads=rows.filter(m=>shopTitleOnOverview(m.title,roster.catalog));
+      return leads.length?'<span class="shop-overview-lead-group"><strong>'+esc(name)+'</strong>'+leads.map(m=>shopMemberLabel(m,roster.people,roster.catalog)).join('')+'</span>':'';
     };
     const leads=leadership('Department leadership',roster.staff)+roster.teams.map(t=>leadership(t.name,roster.members.filter(m=>m.team_id===t.id))).join('');
     return '<button type="button" class="shop-overview-card orbat-company-card" data-action="shop-switch" data-id="'+esc(shop.id)+'">'+
       '<span class="shop-overview-heading"><strong>'+esc(shop.id+' · '+shop.name)+'</strong></span>'+
       '<span class="shop-overview-counts">'+roster.memberCount+' '+(roster.memberCount===1?'member':'members')+' · '+roster.teams.length+' '+(roster.teams.length===1?'team':'teams')+'</span>'+
-      '<span class="shop-overview-leads">'+(leads||'<span class="small muted">No named heads or leads.</span>')+'</span>'+
+      '<span class="shop-overview-leads">'+(leads||'<span class="small muted">No titles selected for the overview.</span>')+'</span>'+
       '<span class="orbat-link">View shop roster →</span></button>';
   }
   function shopDetail(shop,roster) {
     const group=(team,rows)=>'<section class="panel shop-roster-group"><div class="row between"><h3>'+esc(team?.name||'Department staff / no team')+'</h3>'+
       (team?(command?.teamControls(shop,team)||''):'')+'</div>'+
-      (rows.map(m=>'<div class="live-seat">'+shopMemberLabel(m,roster.people)+(command?.membershipButton(roster.people.get(m.personnel_id),'Edit membership')||'')+'</div>').join('')||'<p class="muted small">No assigned members.</p>')+'</section>';
+      (rows.map(m=>'<div class="live-seat">'+shopMemberLabel(m,roster.people,roster.catalog)+(command?.membershipButton(roster.people.get(m.personnel_id),'Edit membership')||'')+'</div>').join('')||'<p class="muted small">No assigned members.</p>')+'</section>';
     const staffGroup=group(null,roster.staff),teams='<div class="shop-roster-grid">'+roster.teams.map(t=>group(t,roster.members.filter(m=>m.team_id===t.id))).join('')+'</div>';
     return '<div class="orbat-section-title shop-detail-heading"><h2>'+esc(shop.id+' · '+shop.name)+'</h2><span class="orbat-strength">'+roster.memberCount+' '+(roster.memberCount===1?'member':'members')+' · '+roster.teams.length+' '+(roster.teams.length===1?'team':'teams')+'</span></div>'+
       (command?.shopControls(shop)||'')+(roster.staff.length?staffGroup+teams:teams+staffGroup);

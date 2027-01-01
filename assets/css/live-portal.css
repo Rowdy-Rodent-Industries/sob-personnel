@@ -248,3 +248,13 @@
 .shop-roster-group > .row { flex-wrap:wrap; gap:8px; margin-bottom:8px; }
 .shop-roster-group > .row h3 { margin:0; overflow-wrap:anywhere; min-width:0; }
 .shop-roster-group .live-seat { padding-inline:6px; }
+
+/* Configurable title hierarchy editor; order changes are staged until saved. */
+.command-title-row { display:grid; grid-template-columns:auto minmax(0,1fr) minmax(120px,auto) auto; gap:10px; align-items:center; border-bottom:1px solid var(--line); padding:12px 0; }
+.command-title-position { color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; align-self:center; }
+.command-title-row .shop-team-actions { align-self:end; }
+.command-title-row .command-title-overview { align-self:center; }
+.command-title-row .btn:disabled { opacity:.35; cursor:not-allowed; }
+.command-assignment-title select:disabled { opacity:.45; }
+#command-title-form .actions { margin-top:16px; }
+@media(max-width:660px) { .command-title-row { grid-template-columns:auto minmax(0,1fr); } .command-title-row .command-title-overview,.command-title-row .shop-team-actions { grid-column:2; justify-content:flex-start; } }

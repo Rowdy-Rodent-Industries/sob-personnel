@@ -9,6 +9,7 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   const leader=()=>brigade()||snap()?.access?.leadership===true;
   const shopLead=()=>snap()?.access?.s_shop_lead===true;
   const shopManager=()=>leader()||shopLead();
+  const titleManager=()=>admin()||shopLead();
   const permitted=p=>shopManager()&&!['Discharged','Retired'].includes(p.status)&&(admin()||shopLead()||p.can_manage===true);
   const opts=(list,value='')=>list.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===value?' selected':'')+'>'+esc(x.name)+'</option>').join('');
   const select=(id,list,value='')=>'<select id="'+id+'">'+opts(list,value)+'</select>';
@@ -20,10 +21,10 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   const bellIcon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const element=id=>snap()?.elements.find(e=>e.id===id);
   const path=id=>elementName(id)==='—'?element(id)?.name||'Brigade':elementName(id);
-  let epoch=0,dashEpoch=0,inboxEpoch=0,busy=false,mode='',currentPerson='',currentShop='',currentTeam='',prior=[],inbox=null,scopeGroup='',scopeId='',callsignAllowed=[],auditOffset=0,auditTerm='',paperworkEpoch=0,paperworkOffset=0;
+  let epoch=0,dashEpoch=0,inboxEpoch=0,busy=false,mode='',currentPerson='',currentShop='',currentTeam='',prior=[],titleDraft=[],titlePrior=[],inbox=null,scopeGroup='',scopeId='',callsignAllowed=[],auditOffset=0,auditTerm='',paperworkEpoch=0,paperworkOffset=0;
   const dialog=()=>$('command-dialog');
   const body=()=>$('command-dialog-body');
-  function close(){epoch++;busy=false;mode='';prior=[];if(dialog()?.open)dialog().close();if(body())body().innerHTML='';}
+  function close(){epoch++;busy=false;mode='';prior=[];titleDraft=[];titlePrior=[];if(dialog()?.open)dialog().close();if(body())body().innerHTML='';}
   function reset(){close();dashEpoch++;inboxEpoch++;paperworkEpoch++;paperworkOffset=0;inbox=null;scopeGroup='';scopeId='';if($('notification-bell')){$('notification-bell').hidden=true;$('notification-bell').innerHTML=bellIcon;}}
   function show(title,html){close();$('command-dialog-title').textContent=title;body().innerHTML=html;dialog().showModal();}
   const notice=t=>{if($('command-message'))$('command-message').textContent=t;};
@@ -57,7 +58,7 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(!team||!window.confirm('Remove '+team.name+'? Its members will remain in the S-Shop as department staff, with their titles.'))return;
     save('delete_team',{shop_id:currentShop,team_id:currentTeam,confirmed:true});
   }
-  function shopControls(shop){return shopManager()?'<div class="actions">'+btn('Add team','create-team','data-shop="'+esc(shop.id)+'"')+btn('Assign staff','staff','data-shop="'+esc(shop.id)+'"')+'</div>':'';}
+  function shopControls(shop){return shopManager()?'<div class="actions">'+btn('Add team','create-team','data-shop="'+esc(shop.id)+'"')+btn('Assign staff','staff','data-shop="'+esc(shop.id)+'"')+(titleManager()?btn('Manage titles','manage-titles','data-shop="'+esc(shop.id)+'"'):'')+'</div>':'';}
   function membershipButton(p,label='S-Shops'){return permitted(p)?btn(label,'staff','data-person="'+esc(p.id)+'"'):'';}
   function teamEditor(shopId,teamId=''){
     if(busy||!shopManager())return;
@@ -65,6 +66,56 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(!shop||(teamId&&!team))return;
     show((team?'Edit team':'Add team')+' · '+shop.name,'<form id="command-team-form">'+label('Team name','<input id="command-team-name" required maxlength="80" value="'+esc(team?.name||'')+'">')+'<button class="btn primary" type="submit">Save team</button></form>'+(team?'<div class="shop-team-removal"><p class="small muted">Removing this team keeps its members in the S-Shop as department staff, with their titles.</p><button type="button" class="btn danger" data-command-action="delete-team">Remove team</button></div>':'')+message);
     mode=team?'rename_team':'create_team';currentShop=shopId;currentTeam=teamId;
+  }
+  const shopTitles=shopId=>(snap()?.shop_titles||[]).filter(t=>t.shop_id===shopId).sort((a,b)=>a.sort_order-b.sort_order||a.id.localeCompare(b.id));
+  function titleInUse(id){
+    const original=titlePrior.find(t=>t.id===id);
+    return !!original&&(snap().shop_members||[]).some(m=>m.shop_id===currentShop&&m.title===original.name);
+  }
+  function titleRows(){
+    const target=$('command-title-rows');if(!target)return;
+    target.innerHTML=titleDraft.map((t,i)=>{
+      const attrs='data-index="'+i+'" ';
+      const arrow=(direction,symbol,disabled)=>btn(symbol,'move-title',attrs+'data-direction="'+direction+'" aria-label="Move title '+(i+1)+' '+direction+'"'+(disabled?' disabled':''));
+      return '<div class="command-title-row"><span class="command-title-position">'+(i+1)+'</span>'+
+        '<label>Title name<input id="command-title-name-'+i+'" data-title-name="'+i+'" maxlength="60" required value="'+esc(t.name)+'"></label>'+
+        '<label class="command-check command-title-overview"><input type="checkbox" id="command-title-overview-'+i+'" data-title-overview="'+i+'"'+(t.show_on_overview?' checked':'')+'>Show on overview</label>'+
+        '<div class="shop-team-actions">'+arrow('up','↑',i===0)+arrow('down','↓',i===titleDraft.length-1)+btn('Remove','remove-title',attrs+(titleInUse(t.id)?'disabled title="Assigned to a member"':''))+'</div></div>';
+    }).join('')||'<p class="muted small">No titles yet. Add the first title.</p>';
+  }
+  function titleEditor(shopId){
+    if(busy||!titleManager())return;
+    const shop=snap().shops.find(s=>s.id===shopId);if(!shop)return;
+    show('Manage titles · '+shop.name,'<p class="small muted">Highest titles go first; members with the same title are sorted alphabetically. Renaming updates existing assignments. Overview visibility is display only, not a permission.</p><form id="command-title-form"><div id="command-title-rows"></div><div class="actions">'+btn('Add title','add-title')+'<button type="submit" class="btn primary">Save hierarchy</button></div></form>'+message);
+    currentShop=shopId;mode='save_shop_titles';
+    titlePrior=shopTitles(shopId).map(({id,name,sort_order,show_on_overview})=>({id,name,sort_order,show_on_overview}));
+    titleDraft=titlePrior.map(t=>({...t,overviewEdited:true}));titleRows();
+  }
+  function editTitleDraft(action,b){
+    if(busy||!titleManager()||mode!=='save_shop_titles'||b.disabled)return;
+    if(action==='add-title'){
+      titleDraft.push({id:null,name:'',show_on_overview:false,overviewEdited:false});titleRows();$('command-title-name-'+(titleDraft.length-1))?.focus?.();return;
+    }
+    const i=Number(b.dataset.index);if(!Number.isInteger(i)||i<0||i>=titleDraft.length)return;
+    if(action==='remove-title'){
+      if(titleInUse(titleDraft[i].id))return;
+      titleDraft.splice(i,1);titleRows();return;
+    }
+    if(action==='move-title'&&['up','down'].includes(b.dataset.direction)){
+      const j=i+(b.dataset.direction==='up'?-1:1);if(j<0||j>=titleDraft.length)return;
+      [titleDraft[i],titleDraft[j]]=[titleDraft[j],titleDraft[i]];titleRows();
+    }
+  }
+  function saveTitles(){
+    if(!titleManager()||mode!=='save_shop_titles')return;
+    const titles=titleDraft.map(({id,name,show_on_overview})=>({id,name:name.trim(),show_on_overview}));
+    if(titles.some(t=>!t.name||t.name.length>60)||new Set(titles.map(t=>t.name.toLowerCase())).size!==titles.length){notice('Use distinct title names of 1–60 characters.');return;}
+    save('save_shop_titles',{shop_id:currentShop,titles,previous_titles:titlePrior});
+  }
+  function titleSelect(shopId,id,existing,disabled){
+    const titles=shopTitles(shopId).map(t=>({id:t.name,name:t.name}));
+    if(existing&&!titles.some(t=>t.id===existing))titles.push({id:existing,name:existing});
+    return '<select id="'+esc(id)+'"'+(disabled?' disabled':'')+'>'+opts([{id:'',name:'No title'},...titles],existing||'')+'</select>';
   }
   function staffOptions(){return snap().personnel.filter(permitted).map(picker.member);}
   function membershipFields(){
@@ -75,7 +126,7 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     const row=(shop,team,name,existing)=>{
       const key='command-assignment-'+(++index),titleId=key+'-title';
       return '<div class="command-assignment"><label class="command-check"><input type="checkbox" data-shop-assignment="'+esc(shop.id)+'" data-team="'+esc(team||'')+'" data-title-id="'+titleId+'"'+(existing?' checked':'')+'>'+esc(name)+'</label>'+
-        '<label class="command-assignment-title"><span class="small muted">Title (optional)</span><input id="'+titleId+'" maxlength="60" placeholder="Lead, Coder, Instructor…" value="'+esc(existing?.title||'')+'"'+(existing?'':' disabled')+'></label></div>';
+        '<label class="command-assignment-title"><span class="small muted">Title (optional)</span>'+titleSelect(shop.id,titleId,existing?.title,!existing)+'</label></div>';
     };
     return '<p class="small muted">Choose any number of teams within each S-Shop. Each assignment has its own optional title. Titles do not grant permissions.</p>'+
       (snap().shops||[]).map(shop=>{
@@ -244,6 +295,8 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(a==='create-team'||a==='rename-team')teamEditor(b.dataset.shop,b.dataset.team);
     if(a==='move-team'&&!b.disabled)moveTeam(b.dataset.shop,b.dataset.team,b.dataset.direction);
     if(a==='delete-team')deleteTeam();
+    if(a==='manage-titles')titleEditor(b.dataset.shop);
+    if(['add-title','move-title','remove-title'].includes(a))editTitleDraft(a,b);
     if(a==='staff'&&!busy)staffEditor(b.dataset.person||'',b.dataset.shop||'');
     if(a==='notifications')openInbox();
     if(a==='callsign-editor')callsignEditor();
@@ -262,12 +315,20 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     if(e.target.id==='paperwork-audit-form'){e.preventDefault();loadAuditDashboard(0);}
     if(e.target.id==='command-callsign-form'){e.preventDefault();const id=$('command-callsign-element').value;if(!callsignAllowed.includes(id)||!belongs(id,$('command-callsign-company').value)){notice('Select an authorized company and element.');return;}const old=element(id)?.callsign||'';save('set_callsign',{element_id:id,callsign:$('command-callsign-value').value,previous_callsign:old});}
     if(e.target.id==='command-team-form'){e.preventDefault();save(mode,{shop_id:currentShop,team_id:currentTeam,name:$('command-team-name').value});}
+    if(e.target.id==='command-title-form'){e.preventDefault();saveTitles();}
     if(e.target.id==='command-staff-form'){e.preventDefault();if(!currentPerson||!staffOptions().some(p=>p.id===currentPerson))return;
       const memberships=Array.from(body().querySelectorAll('[data-shop-assignment]:checked')).map(c=>({shop_id:c.dataset.shopAssignment,team_id:c.dataset.team||null,title:$(c.dataset.titleId).value.trim()||null}));
       save('save_team_memberships',{personnel_id:currentPerson,memberships,previous_memberships:prior});}
   });
-  document.addEventListener('input',e=>{if(e.target.id==='command-audit-search'){auditTerm=e.target.value;}});
+  document.addEventListener('input',e=>{
+    if(e.target.id==='command-audit-search')auditTerm=e.target.value;
+    if(!busy&&mode==='save_shop_titles'&&e.target.dataset?.titleName!==undefined){
+      const i=Number(e.target.dataset.titleName),t=titleDraft[i];if(!t)return;t.name=e.target.value;
+      if(!t.overviewEdited){t.show_on_overview=/\b(head|lead)\b/i.test(t.name);if($('command-title-overview-'+i))$('command-title-overview-'+i).checked=t.show_on_overview;}
+    }
+  });
   document.addEventListener('change',e=>{
+    if(!busy&&mode==='save_shop_titles'&&e.target.dataset?.titleOverview!==undefined){const t=titleDraft[Number(e.target.dataset.titleOverview)];if(t){t.show_on_overview=e.target.checked;t.overviewEdited=true;}}
     if(e.target.dataset?.shopAssignment&&$(e.target.dataset.titleId))$(e.target.dataset.titleId).disabled=!e.target.checked;
     if(e.target.id==='command-callsign-company'){$('command-callsign-element').innerHTML=opts(callsignOptions(e.target.value));$('command-callsign-element').value='';fillCallsign();}
     if(e.target.id==='command-callsign-element')fillCallsign();
