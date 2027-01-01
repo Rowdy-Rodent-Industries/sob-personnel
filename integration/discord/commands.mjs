@@ -70,3 +70,12 @@ export async function verifyWorkerSignature(secret,sig,stamp,now=Date.now(),subt
    return await subtle.verify('HMAC',key,bytes,encoder.encode('sob-discord-delivery:'+stamp));
  }catch{return false;}
 }
+
+// Only the existing gateway bot and Edge runtime share this independent secret.
+export async function verifyGatewaySignature(secret,sig,stamp,raw,now=Date.now(),subtle=crypto.subtle){
+ if(secret.length<32||!/^[0-9a-f]{64}$/i.test(sig)||!/^\d{10}$/.test(stamp)||Math.abs(now/1000-Number(stamp))>120)return false;
+ try{
+   const encoder=new TextEncoder(),key=await subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+   return await subtle.verify('HMAC',key,Uint8Array.from(sig.match(/../g),x=>parseInt(x,16)),encoder.encode('sob-discord-gateway:'+stamp+':'+raw));
+ }catch{return false;}
+}

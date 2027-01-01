@@ -1,6 +1,6 @@
 // Supabase Edge Function. Discord sends signed interactions; no bot token or
 // database service key is ever delivered to a browser or slash-command caller.
-import {commandInput,safeChoices,notificationMessage,publicError,verifySignature,verifyWorkerSignature} from './commands.mjs';
+import {commandInput,safeChoices,notificationMessage,publicError,verifySignature,verifyWorkerSignature,verifyGatewaySignature} from './commands.mjs';
 
 const env=(name:string)=>Deno.env.get(name)||'';
 const json=(value:unknown,status=200)=>new Response(JSON.stringify(value),{status,headers:{'content-type':'application/json'}});
@@ -11,9 +11,9 @@ async function signed(req:Request,raw:string){
 async function workerAuthorized(req:Request){
  return await verifyWorkerSignature(env('SOB_DISCORD_WORKER_SECRET'),req.headers.get('x-sob-worker-signature')||'',req.headers.get('x-sob-worker-timestamp')||'');
 }
-async function rpc(action:string,data:Record<string,unknown>={}){
+async function rpc(action:string,data:Record<string,unknown>={},gateway=false){
  const key=env('SUPABASE_SERVICE_ROLE_KEY'),url=env('SUPABASE_URL');if(!key||!url)throw Error('Database unavailable');
- const r=await fetch(url+'/rest/v1/rpc/sob_discord_bot',{method:'POST',headers:{apikey:key,authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify({p_action:action,p_data:data}),signal:AbortSignal.timeout(10000)});
+ const r=await fetch(url+'/rest/v1/rpc/'+(gateway?'sob_discord_gateway':'sob_discord_bot'),{method:'POST',headers:{apikey:key,authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify({p_action:action,p_data:data}),signal:AbortSignal.timeout(10000)});
  const out=await r.json();if(!r.ok)throw Error(typeof out.message==='string'?out.message:'Database request failed');return out;
 }
 async function patchInteraction(interaction:any,content:string){
@@ -45,17 +45,26 @@ async function deliver(){
 Deno.serve(async (req:Request)=>{
  if(req.method!=='POST')return json({error:'Method not allowed'},405);
  if(await workerAuthorized(req)){try{return await deliver();}catch{return json({error:'Notification delivery unavailable'},503);}}
- const raw=await req.text();if(raw.length>65536||!await signed(req,raw))return json({error:'Invalid signature'},401);
+ const raw=await req.text();if(raw.length>65536)return json({error:'Request too large'},413);
+ const gateway=req.headers.has('x-sob-gateway-signature')||req.headers.has('x-sob-gateway-timestamp');
+ if(gateway){
+  if(!await verifyGatewaySignature(env('SOB_DISCORD_GATEWAY_SECRET'),req.headers.get('x-sob-gateway-signature')||'',req.headers.get('x-sob-gateway-timestamp')||'',raw))return json({error:'Invalid signature'},401);
+ }else if(!await signed(req,raw))return json({error:'Invalid signature'},401);
  let interaction;try{interaction=JSON.parse(raw);}catch{return json({error:'Invalid JSON'},400);}
  const app=env('DISCORD_APPLICATION_ID'),guild=env('DISCORD_GUILD_ID');
  if(!snowflake(app)||interaction.application_id!==app)return json({error:'Application mismatch'},401);
- if(interaction.type===1)return json({type:1});
+ if(interaction.type===1&&!gateway)return json({type:1});
  if(![2,4].includes(interaction.type))return json({error:'Unknown interaction'},400);
  try{
   const input=commandInput(interaction,guild,app);
+  if(gateway){
+   if(interaction.type===4){let choices=[];try{choices=safeChoices(await rpc('choices',input,true));}catch{}return json({choices});}
+   try{const result=await rpc('execute',input,true);if(!result?.saved)throw Error('Save not confirmed');return json(result);}
+   catch(e){return json({saved:false,message:publicError(e)},400);}
+  }
   if(interaction.type===4){let choices=[];try{choices=safeChoices(await rpc('choices',input));}catch{}return json({type:8,data:{choices}});}
   // Defer before database work; the original ephemeral response is edited on completion.
   EdgeRuntime.waitUntil(execute(interaction,input));
   return json({type:5,data:{flags:64}});
- }catch(e){return interaction.type===4?json({type:8,data:{choices:[]}}):json({type:4,data:{content:publicError(e),flags:64,allowed_mentions:{parse:[]}}});}
+ }catch(e){if(gateway)return interaction.type===4?json({choices:[]}):json({saved:false,message:publicError(e)},400);return interaction.type===4?json({type:8,data:{choices:[]}}):json({type:4,data:{content:publicError(e),flags:64,allowed_mentions:{parse:[]}}});}
 });

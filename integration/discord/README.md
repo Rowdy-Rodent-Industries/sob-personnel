@@ -1,54 +1,45 @@
-# SOB Personnel — standalone Discord application
+# SOB Personnel — existing Discord gateway integration
 
-The bot is hosted as the Supabase Edge Function `sob-discord`; no always-running
-PC, third-party bot host, Discord gateway connection or additional npm package
-is needed. Discord signs each HTTP interaction. The function uses the private
-server-side Supabase service credential already supplied by the Edge runtime;
-never copy that credential to Discord, GitHub, or the public site.
+Use the existing SOB Assistant bot in the matching bot pull request. It remains
+connected to Discord's Gateway; **do not set an Interactions Endpoint URL**
+on that application, and do not run the standalone bulk registration script.
+The bot registers the personnel commands alongside existing commands.
 
-## First-time setup
+## Setup (after review and database readiness)
 
-1. Create a **new application** at https://discord.com/developers/applications.
-   Create its bot user, choose its icon/name, and keep the bot token private.
-   Copy the application ID and public key from General Information. In Discord,
-   enable Developer Mode and copy the server ID and the activity channel ID.
-2. Install the new app to the SOB server using the Developer Portal's Guild
-   Install settings with the `bot` and `applications.commands` scopes. Give the
-   bot only View Channel, Send Messages and Embed Links in the intended
-   **staff-only** activity channel. Do not grant Administrator, Manage Roles,
-   privileged intents, or message-content access. Use channel overrides as
-   appropriate. Reserve requests and application notifications are staff work.
-3. In the SOB Supabase dashboard, open Edge Functions → Secrets. Create:
-   | Secret name | Value |
+1. Apply the additional gateway migration after the original Discord migrations.
+   Deploy the updated `sob-discord` Edge Function with JWT verification disabled.
+   It authenticates Gateway requests using a dedicated timestamped HMAC, direct
+   standalone interactions using Ed25519, and delivery using a separate HMAC.
+2. Set Edge secrets in the Supabase dashboard:
+
+   | Name | Value |
    | --- | --- |
-   | DISCORD_APPLICATION_ID | Application ID |
-   | DISCORD_PUBLIC_KEY | Discord application public key (64 hex characters) |
-   | DISCORD_GUILD_ID | SOB server ID |
-   | DISCORD_ACTIVITY_CHANNEL_ID | Private activity channel ID |
-   | DISCORD_BOT_TOKEN | New bot token (never put in chat or GitHub) |
-   | SOB_DISCORD_WORKER_SECRET | Random 64-character hex string |
-   Generate the last value locally: `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
-   This is an independent worker credential, not a Supabase or Discord token.
-4. In Supabase Vault, add a secret named exactly `sob_discord_worker_secret`
-   using the **same** value as SOB_DISCORD_WORKER_SECRET. Use the Vault UI,
-   not a plaintext SQL file. The installed job `sob-discord-activity-delivery`
-   checks the queue every minute and does nothing without a Vault secret or
-   pending notices. Keep the worker secret private; rotate both copies together.
-5. In Discord Developer Portal → General Information → Interactions Endpoint URL,
-   enter: `https://eszqaaonqtlqsohzscwx.supabase.co/functions/v1/sob-discord`.
-   Save. Discord sends a signed PING; a correctly configured application will
-   receive PONG. No OAuth redirect URL is needed for this endpoint; the existing
-   website OAuth flow is independent.
-6. Register the commands once. On a trusted machine with Node.js 22+ and the
-   repository checked out, go to `integration/discord`, copy `.env.example`
-   to `.env`, fill the three values, then run:
-   ```bash
-   node --env-file=.env register.mjs
-   ```
-   This replaces the guild commands of **this new application** with the seven
-   configured commands. Never use it on an unrelated existing bot. The .env
-   file is ignored by Git; remove it after registration if desired. The Edge
-   Function retains its bot token privately for notification delivery.
+   | DISCORD_APPLICATION_ID | Existing bot application ID |
+   | DISCORD_GUILD_ID | SOB community server ID |
+   | DISCORD_ACTIVITY_CHANNEL_ID | Staff-only activity channel ID |
+   | DISCORD_BOT_TOKEN | Existing bot token |
+   | SOB_DISCORD_GATEWAY_SECRET | Independent random 64-character hex string |
+   | SOB_DISCORD_WORKER_SECRET | Different random 64-character hex string |
+
+   Generate each random secret on a trusted machine with
+   `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+   The existing bot needs only the gateway secret and
+   `SOB_DISCORD_GATEWAY_URL=https://eszqaaonqtlqsohzscwx.supabase.co/functions/v1/sob-discord`.
+   Never place the Supabase service role, bot token or shared secrets in Git.
+   DISCORD_PUBLIC_KEY is only needed if serving a separately configured
+   standalone application; the existing Gateway bot does not use it.
+3. In Supabase Vault add `sob_discord_worker_secret` with the same value as
+   SOB_DISCORD_WORKER_SECRET. Use Vault UI, not plaintext migration SQL. The
+   existing scheduled job checks the queue every minute. This is independent
+   of the Gateway secret. The existing bot needs View Channel, Send Messages
+   and Embed Links in the chosen staff-only channel.
+4. Build and deploy the matching SOB Assistant pull request only after the Edge
+   function and migration are ready. Never run the legacy standalone bulk
+   command registration script against the current application.
+5. Test in staging first: linked ordinary member reserves request, denied
+   staff action, authorized training, promotion role synchronization, and
+   notifications from both website and Discord.
 
 ## Commands
 
@@ -89,13 +80,13 @@ Do not configure a general public channel.
 - `node tests/discord-smoke.cjs` from the repository root tests command
   structure, input validation, signature verification and safe message payloads.
 - Database tests use a transaction and roll back every test change.
-- After creating the new app, test a linked ordinary member submitting reserves,
+- After deploying the existing gateway integration, test a linked ordinary member submitting reserves,
   a denied staff command, and an authorized trainer logging an actual record.
   Verify that the website shows the same data and the staff channel receives one
   notice. Do not log fictional records in the live database.
 - The Edge Function is deployed with JWT gateway verification disabled because
-  Discord authenticates via Ed25519 request signatures. The function itself
-  verifies signatures or the separate worker secret before making any RPC call.
+  the existing bot authenticates via a timestamped HMAC. Direct standalone
+  signatures and the worker secret are independently verified before RPC calls.
   Only the runtime server role can execute the database Discord gateway.
 
 Official setup references:
