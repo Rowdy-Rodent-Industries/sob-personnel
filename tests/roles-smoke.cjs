@@ -31,6 +31,12 @@ const ready=()=>new Promise(r=>setImmediate(r));
  progression=null;await editor.dossier('b');
  assert.equal((get('role-dialog-body').innerHTML.match(/award-badge award-star/g)||[]).length,3);
  assert.match(get('role-dialog-body').innerHTML,/Republic Cross/);
+ // A server-confirmed staff billet completes the same non-Warden step.
+ progression={spec:'ARC',billeted:true,service_stars:[],requirements:[],assessments:[]};
+ await editor.dossier('b');assert.match(get('role-dialog-body').innerHTML,/Billeted into a squad or command staff<span>Complete<\/span>/);
+ progression.billeted=false;await editor.dossier('b');assert.match(get('role-dialog-body').innerHTML,/Billeted into a squad or command staff<span>Pending<\/span>/);
+ progression={spec:'Warden',billeted:true,service_stars:[]};
+ await editor.dossier('b');assert.match(get('role-dialog-body').innerHTML,/Billeted into Warden<span>Complete<\/span>/);assert.doesNotMatch(get('role-dialog-body').innerHTML,/Billeted into a squad or command staff/);
  await editor.roles();assert.match(get('role-dialog-body').innerHTML,/Grant role/);assert.match(get('role-dialog-body').innerHTML,/S-Shop Lead/);
  events.input({target:{id:'grant-person-search',value:'0001'}});assert.match(get('grant-person').innerHTML,/Alice/);assert.doesNotMatch(get('grant-person').innerHTML,/Bob/);
  get('grant-person').value='a';

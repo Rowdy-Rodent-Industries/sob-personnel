@@ -53,7 +53,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
         panel('Qualifications',rows(d.training,title))+panel('Awards','<div class="award-badges dossier-awards">'+(dossierAwardBadges(d.awards,pathway?.service_stars)||'<p class="muted small">No awards recorded.</p>')+'</div>')+
         (pathway?.spec?panel('Specialization progression · '+pathway.spec,
           (pathway.requirements||[]).map(x=>'<div class="live-seat">'+esc(x.name)+'<span>'+ (x.passed?'Passed':'Pending')+'</span></div>').join('')+
-          '<div class="live-seat">'+(pathway.spec==='Warden'?'Billeted into Warden':'Billeted into a squad')+'<span>'+(pathway.billeted?'Complete':'Pending')+'</span></div>'+
+          '<div class="live-seat">'+(pathway.spec==='Warden'?'Billeted into Warden':'Billeted into a squad or command staff')+'<span>'+(pathway.billeted?'Complete':'Pending')+'</span></div>'+
           (pathway.assessments||[]).map(x=>'<div class="live-seat">'+esc(x.name)+'<span>'+(x.passed?'Passed':'Pending')+'</span></div>').join('')):'')+
         panel('FTX / Exams',rows(d.assessments,x=>title(x)+'<p>'+esc(x.result)+(x.notes?' · '+esc(x.notes):'')+'</p>'))+
         (d.history?.length?panel('Service history',rows(d.history,x=>'<strong>'+esc(x.event)+'</strong><span>'+esc(x.date)+'</span>'+(x.notes?'<p>'+esc(x.notes)+'</p>':''))):'')+(da||'');

@@ -40,7 +40,7 @@
    const basic=t.filter(x=>x.category==='Basic Training').map(x=>x.name);
    const core=t.filter(x=>!basic.includes(x.name)&&!(w?x.name.startsWith('Pilot Training'):x.category==='Specialization')).map(x=>x.name);
    const specialty=t.filter(x=>w?x.name.startsWith('Pilot Training'):x.category==='Specialization').map(x=>x.name);
-   return '<ol class="progression-list"><li><strong>Complete Basic Training 1 and 2</strong>'+list(basic)+'</li><li><strong>'+ (w?'Complete support training':'Complete all core training')+'</strong>'+list(core)+'</li><li><strong>'+(w?'Complete pilot training':'Complete specialization training')+'</strong>'+list(specialty)+'</li><li><strong>'+(w?'Billeted into Warden':'Billeted into a squad')+'</strong></li>'+(w?'':'<li><strong>Pass the FTX with your squad</strong></li><li><strong>Pass the passing exam</strong></li>')+'</ol>'+check('progression','I understand the '+values.spec+' progression requirements.');
+   return '<ol class="progression-list"><li><strong>Complete Basic Training 1 and 2</strong>'+list(basic)+'</li><li><strong>'+ (w?'Complete support training':'Complete all core training')+'</strong>'+list(core)+'</li><li><strong>'+(w?'Complete pilot training':'Complete specialization training')+'</strong>'+list(specialty)+'</li><li><strong>'+(w?'Billeted into Warden':'Billeted into a squad or command staff')+'</strong></li>'+(w?'':'<li><strong>Pass the required FTX</strong></li><li><strong>Pass the passing exam</strong></li>')+'</ol>'+check('progression','I understand the '+values.spec+' progression requirements.');
  }
  function render(){
    if(!kind){start();return;}
@@ -71,3 +71,4 @@
  }catch(e){if(request!==epoch)return;content.innerHTML='<p class="live-error">'+esc(e.message)+'</p><div class="application-return"><a href="./" class="btn">Return to account</a></div>';}}
  init();
 })();
+
