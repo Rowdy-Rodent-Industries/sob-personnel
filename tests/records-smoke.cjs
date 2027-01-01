@@ -4,7 +4,7 @@ const source=fs.readFileSync(path.join(__dirname,'../assets/js/live-records.js')
 const nodes=new Map(),events={},calls=[];
 const get=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',querySelectorAll(){return []},querySelector(){return {textContent:''}}});return nodes.get(id);};
 const content={innerHTML:'',querySelectorAll(){return []},scrollIntoView(){}};
-const snapshot={access:{administrator:false},personnel:[{id:'a',name:'Alice',personnel_number:'0001',rank:'Recruit',billet_slot_id:'a1'},{id:'b',name:'Bob',personnel_number:'0002',rank:'Recruit',billet_slot_id:'a1'},{id:'c',name:'Outside',personnel_number:'0003',rank:'Recruit'}],elements:[{id:'brigade',kind:'brigade',name:'SOB'},{id:'c1',parent_id:'brigade',kind:'company',name:'Arca'},{id:'sq',parent_id:'c1',kind:'squad',name:'Squad'}],billet_slots:[{id:'a1',element_id:'sq'}]};
+const snapshot={access:{administrator:false},personnel:[{id:'a',name:'Alice',personnel_number:'0001',rank:'Recruit',billet_slot_id:'a1'},{id:'b',name:'Bob',personnel_number:'0002',commando_number:'19',rank:'Recruit',billet_slot_id:'a1'},{id:'c',name:'Outside',personnel_number:'0003',rank:'Recruit'}],elements:[{id:'brigade',kind:'brigade',name:'SOB'},{id:'c1',parent_id:'brigade',kind:'company',name:'Arca'},{id:'sq',parent_id:'c1',kind:'squad',name:'Squad'}],billet_slots:[{id:'a1',element_id:'sq'}]};
 const window={confirm:()=>true};
 vm.runInNewContext(source,{window,document:{getElementById:get,addEventListener(e,f){events[e]=f;}},Intl,Date});
 const catalogs=[{id:'basic',name:'Basic Training 1',category:'Basic'},{id:'medical',name:'Medical',category:'Core'}];
@@ -25,6 +25,34 @@ const ready=()=>new Promise(r=>setImmediate(r));
  events.submit({target:{id:'record-form'},preventDefault(){}});await ready();
  const record=calls.find(x=>x.action==='record');assert.equal(record.payload.personnel_ids.join(','),'a,b');assert.equal(record.payload.notes,'Batch note');
  await mod.open('assessment');assert.match(content.innerHTML,/Record result/);
+ // Regression: the Commando shortcut is also a record-filters row. The old
+ // cleanup removed the second row, which was the assessment selection search.
+ const assessmentForm=content.innerHTML.match(/<form id="record-form">[\s\S]*?<\/form>/)[0];
+ assert.match(assessmentForm,/id="rec-commando"/);
+ assert.match(assessmentForm,/id="rec-group"/);assert.match(assessmentForm,/id="rec-subgroup"/);
+ assert.match(assessmentForm,/id="rec-person-search"[\s\S]*?id="rec-picker"/);
+ assert.equal((content.innerHTML.match(/id="rec-person-search"/g)||[]).length,1);
+ assert.equal((content.innerHTML.match(/id="rec-group"/g)||[]).length,1);
+ events.input({target:{id:'rec-person-search',value:'ali'}});
+ assert.match(get('rec-picker').innerHTML,/Alice/);assert.doesNotMatch(get('rec-picker').innerHTML,/Bob|Outside/);
+ events.change({target:{dataset:{person:'a'},checked:true}});
+ events.input({target:{id:'rec-person-search',value:'19'}});
+ assert.match(get('rec-picker').innerHTML,/Bob/);assert.doesNotMatch(get('rec-picker').innerHTML,/Alice|Outside/);
+ events.change({target:{dataset:{person:'b'},checked:true}});
+ events.input({target:{id:'rec-person-search',value:'0001'}});
+ assert.match(get('rec-picker').innerHTML,/data-person="a" checked/);
+ assert.match(get('rec-picker').innerHTML,/2 selected/);
+ events.input({target:{id:'rec-person-search',value:'Outside'}});
+ assert.match(get('rec-picker').innerHTML,/No matching personnel/);
+ get('rec-catalog').value='basic';get('rec-result').value='Passed';
+ events.submit({target:{id:'record-form'},preventDefault(){}});await ready();
+ assert.equal(calls.filter(x=>x.action==='record').at(-1).payload.personnel_ids.join(','),'a,b');
+ events.click({target:{closest:()=>({dataset:{recAction:'correct',id:'h1'}})}});
+ assert.equal((content.innerHTML.match(/id="rec-person-search"/g)||[]).length,1);
+ assert.doesNotMatch(content.innerHTML.match(/<form id="record-form">[\s\S]*?<\/form>/)[0],/rec-person-search/);
+ events.click({target:{closest:()=>({dataset:{recAction:'cancel-correct'}})}});
+ assert.match(content.innerHTML.match(/<form id="record-form">[\s\S]*?<\/form>/)[0],/rec-person-search/);
+
  events.input({target:{id:'rec-history-search',value:'missing'}});assert.match(get('rec-history').innerHTML,/No matching records/);
  await mod.open('awards');assert.match(content.innerHTML,/Issue \/ edit/);
  assert.match(content.innerHTML,/award-badge award-ribbon-/);assert.match(content.innerHTML,/Republic Cross/);assert.match(content.innerHTML,/&lt;Medal>/);assert.match(content.innerHTML,/award-star/);assert.match(content.innerHTML,/No awards recorded/);assert.doesNotMatch(content.innerHTML,/Operational awards/);
@@ -44,5 +72,6 @@ const ready=()=>new Promise(r=>setImmediate(r));
  await mod.open('recruitment');assert.match(content.innerHTML,/123abc456def/);assert.match(content.innerHTML,/independently verified/);
  get('confirm-return').checked=false;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).action,'queue');
  get('confirm-return').checked=true;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).payload.identity_verified,true);
- console.log('PASS: live batch record selection, notes, scoped personnel, history search, award checkboxes, returning dossier preview and recruiter acceptance.');
+ console.log('PASS: live batch record selection, notes, scoped personnel, FTX/exam search and retained batch selection, history search, award checkboxes, returning dossier preview and recruiter acceptance.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+

@@ -18,7 +18,7 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  function subgroupItems(){return [{id:'',name:'All elements'},...getSnapshot().elements.filter(e=>group&&inElement(e.id,group)).map(e=>({id:e.id,name:elementName(e.id)}))];}
  function personnel(){return getSnapshot().personnel.filter(p=>data.allowed.includes(p.id));}
  function filtered(){const term=memberTerm.trim().toLowerCase();return personnel().filter(p=>{const el=slot(p)?.element_id;return (!group||(group==='unbilleted'?!el:inElement(el,group)))&&(!subgroup||inElement(el,subgroup))&&[p.personnel_number,p.commando_number,p.name,p.rank,elementName(el)].join(' ').toLowerCase().includes(term);});}
- function filterControls(){return '<div class="record-filters">'+label('Company / HQ',select('rec-group',groupItems(),group))+label('Element',select('rec-subgroup',subgroupItems(),subgroup))+label('Find personnel','<input id="rec-person-search" type="search" value="'+esc(memberTerm)+'" placeholder="Name or number">')+'</div>';}
+ function filterControls(){return '<div class="record-filters">'+label('Company / HQ',select('rec-group',groupItems(),group))+label('Element',select('rec-subgroup',subgroupItems(),subgroup))+label('Search personnel','<input id="rec-person-search" type="search" value="'+esc(memberTerm)+'" placeholder="Name, Clone ID or Commando #">')+'</div>';}
  const trainingOrder=['Basic','Core','Specialization','Detachment','Leadership','Additional'];
  const trainingCatalog=()=>[...(data?.catalog||[])].filter(x=>!(/\\bVCT\\b/i.test(x.name)||/\\bVCT\\b/i.test(x.id))).sort((a,b)=>trainingOrder.indexOf(a.category==='Basic Training'?'Basic':a.category)-trainingOrder.indexOf(b.category==='Basic Training'?'Basic':b.category)||a.name.localeCompare(b.name));
  const trainingSelect=()=>'<select id="rec-catalog">'+trainingOrder.map(cat=>{
@@ -45,7 +45,9 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  function history(){return panel(title()+' history',label('Search history','<input id="rec-history-search" type="search" placeholder="Search names, results or notes" value="'+esc(historyTerm)+'">')+'<div id="rec-history">'+historyRows()+'</div>');}
  function earnedMatrix(){
    const names=data.catalog;
-   return panel('Personnel qualifications',filterControls()+'<div id="rec-matrix">'+matrixRows(names)+'</div>');
+   // Render the shared filters only here while editing a past result; otherwise
+   // they belong directly above the batch-selection checklist in recordForm.
+   return panel('Personnel qualifications',(correcting?filterControls():'')+'<div id="rec-matrix">'+matrixRows(names)+'</div>');
  }
  function matrixRows(names){
    return '<div class="record-person-grid">'+(filtered().map(p=>'<article class="record-person"><strong>'+esc(p.name)+'</strong><p class="small muted">'+esc(p.personnel_number)+'</p>'+
@@ -116,9 +118,6 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  function render(){
    content.innerHTML='<div class="pagehead"><h1>'+esc(title())+'</h1><button class="btn" data-rec-action="reload">Refresh</button></div><p role="status" id="records-message" class="live-error"></p>'+
      (mode==='recruitment'?recruitment():mode==='awards'?awardForm()+panel('Personnel awards',filterControls()+'<div id="rec-award-rows">'+awardRows()+'</div>')+history():recordForm()+earnedMatrix()+history());
-   // Only one set of filter inputs per page: use the record-form filters for batch entry.
-   const filters=content.querySelectorAll('.record-filters');
-   if(filters.length>1)filters[1].remove();
  }
  function updateFilter(){
    if($('rec-picker'))$('rec-picker').innerHTML=recordsPicker();
@@ -160,3 +159,4 @@ window.SOBLiveRecords=({getSnapshot,content,esc,elementName,call,refresh})=>{
  });
  return {open,close};
 };
+
