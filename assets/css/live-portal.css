@@ -203,3 +203,10 @@
 .orbat-unassigned-link{display:flex;width:100%;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:14px;border:1px solid var(--line);background:var(--panel);color:var(--text);padding:12px;border-radius:6px;cursor:pointer;font-size:13px}
 .orbat-unassigned-link:hover{border-color:var(--cyan)}
 .orbat-unassigned-link span:last-child{color:var(--muted)}
+
+/* Team management stays compact beside each team heading. */
+.shop-team-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:.3rem; }
+.shop-team-actions .btn { padding:.35rem .55rem; min-width:2rem; }
+.shop-team-actions .btn:disabled { opacity:.35; cursor:not-allowed; }
+.shop-team-removal { margin-top:1rem; padding-top:.75rem; border-top:1px solid rgba(148,163,184,.25); }
+#shop-message:empty { display:none; }

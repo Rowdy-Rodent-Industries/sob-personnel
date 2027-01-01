@@ -233,11 +233,11 @@
       (scores.length?scores.map(s=>'<tr><td>'+esc(s.name)+'</td><td>'+esc(s.enemy_eliminations)+'</td><td>'+esc(s.vehicle_kills)+'</td><td>'+esc(s.medical_revives)+'</td></tr>').join(''):'<tr><td colspan="4">No operation statistics recorded.</td></tr>')+'</tbody></table></div>');
   }
   function shops() {
-    return pageHead('S-Shops','Teams and assigned members.')+'<div class="live-org-grid">'+(snapshot.shops||[]).map(shop=>{
+    return pageHead('S-Shops','Teams and assigned members.')+'<p id="shop-message" class="live-error" role="status"></p><div class="live-org-grid">'+(snapshot.shops||[]).map(shop=>{
       const members=(snapshot.shop_members||[]).filter(m=>m.shop_id===shop.id);
       const teams=(snapshot.teams||[]).filter(t=>t.shop_id===shop.id);
       const group=(id,name)=>'<div class="row between"><h3>'+esc(name)+'</h3>'+(id?(command?.teamControls(shop,teams.find(t=>t.id===id))||''):'')+'</div>'+(members.filter(m=>(m.team_id||null)===id).map(m=>{const p=snapshot.personnel.find(x=>x.id===m.personnel_id);return p?'<div class="live-seat"><span>'+esc(p.name)+(m.title?' <span class="muted small">· '+esc(m.title)+'</span>':'')+'</span>'+(command?.membershipButton(p,'Edit membership')||'')+'</div>':'';}).join('')||'<p class="muted small">No assigned members.</p>');
-      return panel(shop.id+' · '+shop.name,teams.map(t=>group(t.id,t.name)).join('')+group(null,teams.length?'Unassigned team':'Members')+(command?.shopControls(shop)||''));
+      return panel(shop.id+' · '+shop.name,teams.map(t=>group(t.id,t.name)).join('')+group(null,'Department staff / no team')+(command?.shopControls(shop)||''));
     }).join('')+'</div>';
   }
   function audit(){return pageHead('Audit dashboard','Paperwork completion and record review.')+(command?.auditDashboardShell()||'');}

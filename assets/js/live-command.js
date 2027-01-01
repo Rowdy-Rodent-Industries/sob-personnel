@@ -28,14 +28,42 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
   function show(title,html){close();$('command-dialog-title').textContent=title;body().innerHTML=html;dialog().showModal();}
   const notice=t=>{if($('command-message'))$('command-message').textContent=t;};
   const message='<p id="command-message" class="live-error" role="status"></p>';
-  function teamControls(shop,team){return shopManager()?btn('Edit team','rename-team','data-shop="'+esc(shop.id)+'" data-team="'+esc(team.id)+'"'):'';}
+  function teamControls(shop,team){
+    if(!shopManager()||!team)return '';
+    const teams=(snap().teams||[]).filter(t=>t.shop_id===shop.id),index=teams.findIndex(t=>t.id===team.id);
+    const attrs='data-shop="'+esc(shop.id)+'" data-team="'+esc(team.id)+'" ';
+    const arrow=(direction,symbol,disabled)=>btn(symbol,'move-team',attrs+'data-direction="'+direction+'" aria-label="Move '+esc(team.name)+' '+direction+'" title="Move '+esc(team.name)+' '+direction+'"'+(disabled?' disabled':''));
+    return '<div class="shop-team-actions">'+arrow('up','↑',index<=0)+arrow('down','↓',index<0||index===teams.length-1)+btn('Edit team','rename-team',attrs)+'</div>';
+  }
+  async function moveTeam(shopId,teamId,direction){
+    if(busy||!shopManager()||!['up','down'].includes(direction))return;
+    const teams=(snap().teams||[]).filter(t=>t.shop_id===shopId),index=teams.findIndex(t=>t.id===teamId);
+    const neighbor=teams[index+(direction==='up'?-1:1)];
+    if(index<0||!neighbor)return;
+    const status=$('shop-message'),request=epoch;busy=true;
+    if(status)status.textContent='Saving team order…';
+    try{
+      const r=await rpc('move_team',{shop_id:shopId,team_id:teamId,direction,neighbor_id:neighbor.id});
+      if(request!==epoch)return;
+      if(!r?.saved)throw Error('Team order not saved');
+      await refresh();
+      if(request===epoch&&$('shop-message'))$('shop-message').textContent='Team order saved.';
+    }catch(e){if(request===epoch&&status&&status===$('shop-message'))status.textContent=e.message||'Could not move team';}
+    finally{if(request===epoch)busy=false;}
+  }
+  function deleteTeam(){
+    if(busy||!shopManager()||mode!=='rename_team')return;
+    const team=(snap().teams||[]).find(t=>t.id===currentTeam&&t.shop_id===currentShop);
+    if(!team||!window.confirm('Remove '+team.name+'? Its members will remain in the S-Shop as department staff, with their titles.'))return;
+    save('delete_team',{shop_id:currentShop,team_id:currentTeam,confirmed:true});
+  }
   function shopControls(shop){return shopManager()?'<div class="actions">'+btn('Add team','create-team','data-shop="'+esc(shop.id)+'"')+btn('Assign staff','staff','data-shop="'+esc(shop.id)+'"')+'</div>':'';}
   function membershipButton(p,label='S-Shops'){return permitted(p)?btn(label,'staff','data-person="'+esc(p.id)+'"'):'';}
   function teamEditor(shopId,teamId=''){
-    if(!shopManager())return;
+    if(busy||!shopManager())return;
     const shop=snap().shops.find(x=>x.id===shopId),team=snap().teams.find(x=>x.id===teamId&&x.shop_id===shopId);
     if(!shop||(teamId&&!team))return;
-    show((team?'Edit team':'Add team')+' · '+shop.name,'<form id="command-team-form">'+label('Team name','<input id="command-team-name" required maxlength="80" value="'+esc(team?.name||'')+'">')+'<button class="btn primary" type="submit">Save team</button></form>'+message);
+    show((team?'Edit team':'Add team')+' · '+shop.name,'<form id="command-team-form">'+label('Team name','<input id="command-team-name" required maxlength="80" value="'+esc(team?.name||'')+'">')+'<button class="btn primary" type="submit">Save team</button></form>'+(team?'<div class="shop-team-removal"><p class="small muted">Removing this team keeps its members in the S-Shop as department staff, with their titles.</p><button type="button" class="btn danger" data-command-action="delete-team">Remove team</button></div>':'')+message);
     mode=team?'rename_team':'create_team';currentShop=shopId;currentTeam=teamId;
   }
   function staffOptions(){return snap().personnel.filter(permitted).map(picker.member);}
@@ -205,7 +233,9 @@ window.SOBLiveCommand=({getSnapshot,rpc,esc,elementName,refresh,go,openDossier})
     const a=b.dataset.commandAction;
     if(a==='close'&&!busy){close();return;}
     if(a==='create-team'||a==='rename-team')teamEditor(b.dataset.shop,b.dataset.team);
-    if(a==='staff')staffEditor(b.dataset.person||'',b.dataset.shop||'');
+    if(a==='move-team'&&!b.disabled)moveTeam(b.dataset.shop,b.dataset.team,b.dataset.direction);
+    if(a==='delete-team')deleteTeam();
+    if(a==='staff'&&!busy)staffEditor(b.dataset.person||'',b.dataset.shop||'');
     if(a==='notifications')openInbox();
     if(a==='callsign-editor')callsignEditor();
     if(a==='admin-audit')auditEditor();
