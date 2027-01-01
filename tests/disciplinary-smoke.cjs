@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../assets/js/live-disciplinary.js'),'utf8');
 const nodes=new Map(), events={}, calls=[], uploaded=[];
-function node(id){if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',files:[],options:[]});return nodes.get(id);}
+function node(id){if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',files:[],options:[],focus(){},querySelector(){return null}});return nodes.get(id);}
 const content={innerHTML:''};
 let snap={access:{self:'a'},personnel:[{id:'a',name:'Alice',personnel_number:'0001'},{id:'b',name:'Bob',personnel_number:'0002',commando_number:'19'}]},lead=false;
 const window={alert(){}};
@@ -19,14 +19,28 @@ const da=window.SOBDisciplinary({getSnapshot:()=>snap,content,esc:x=>String(x??'
  assert.match(own,/data-da-download/);assert.doesNotMatch(own,/data-da-attach/);
  await da.open();assert.equal(content.innerHTML,'');
  lead=true;await da.access();await da.open();assert.match(content.innerHTML,/Find personnel/);assert.match(content.innerHTML,/Rule number/);assert.match(content.innerHTML,/da-images/);assert.match(content.innerHTML,/sob-constitution/);
- events.input({target:{id:'da-person-search',value:'19'}});assert.match(node('da-person').innerHTML,/Bob/);assert.doesNotMatch(node('da-person').innerHTML,/Alice/);
- node('da-person').value='b';node('da-level').value='3';node('da-section').value='leadership-rules';node('da-rule').value='1';node('da-description').value='Example description';node('da-outcome').value='Example result';node('da-links').value='javascript:alert(1)';
+ assert.doesNotMatch(content.innerHTML,/<select id="da-person"/);assert.match(content.innerHTML,/Start typing to find a member/);
+ const search=value=>events.input({target:{id:'da-person-search',value}});
+ const pick=id=>events.click({target:{closest:s=>s==='[data-da-member]'?{dataset:{daMember:id}}:null}});
+ search('BO');assert.match(node('da-member-results').innerHTML,/Bob/);assert.doesNotMatch(node('da-member-results').innerHTML,/Alice/);
+ search('0001');assert.match(node('da-member-results').innerHTML,/Alice/);
+ search('19');assert.match(node('da-member-results').innerHTML,/Bob/);assert.doesNotMatch(node('da-member-results').innerHTML,/Alice/);
+ search('unknown');assert.match(node('da-member-results').innerHTML,/No matching personnel/);
+ search('');assert.match(node('da-member-results').innerHTML,/Start typing/);
+ search('Bob');await pick('b');assert.match(node('da-member-results').innerHTML,/Selected:<\/strong> Bob/);
+node('da-level').value='3';node('da-section').value='leadership-rules';node('da-rule').value='1';node('da-description').value='Example description';node('da-outcome').value='Example result';node('da-links').value='javascript:alert(1)';
  const submit={target:{id:'da-form',querySelector:()=>({}),reset(){}},preventDefault(){}};
  await events.submit(submit);assert.equal(calls.filter(x=>x.action==='create').length,0);
- node('da-links').value='https://example.com/image';node('da-images').files=[{name:'test image.png',type:'image/png',size:10}];
+ node('da-links').value='https://example.com/image';
+ search('Alice');await events.submit(submit);assert.equal(calls.filter(x=>x.action==='create').length,0);assert.match(node('da-message').textContent,/Choose a member/);
+ await pick('a');await events.click({target:{closest:s=>s==='[data-da-clear-member]'?{}:null}});
+ assert.match(node('da-member-results').innerHTML,/Start typing/);
+ await events.submit(submit);assert.equal(calls.filter(x=>x.action==='create').length,0);
+ search('19');await pick('b');
+ node('da-images').files=[{name:'test image.png',type:'image/png',size:10}];
  await events.submit(submit);const write=calls.find(x=>x.action==='create');assert.equal(write.data.personnel_id,'b');assert.equal(write.data.level,3);assert.equal(write.data.rule_section,'leadership-rules');assert.equal(write.data.outcome,'Example result');assert.equal(uploaded.length,1);assert.match(uploaded[0].p,/^case\/.*_test_image.png$/);
- assert.match(node('da-message').textContent,/DA-000002 saved/);assert.match(node('da-register-list').innerHTML,/data-da-attach/);
+ assert.match(node('da-message').textContent,/DA-000002 saved/);assert.match(node('da-member-results').innerHTML,/Start typing/);assert.equal(node('da-person-search').value,'');assert.match(node('da-register-list').innerHTML,/data-da-attach/);
  assert.match(await da.dossier('b'),/Disciplinary actions/);
  da.clear();snap=null;assert.equal(await da.dossier('a'),'');
- console.log('PASS: DA leadership gate, subject-only dossier, searchable selection, rule links, escaped private records, evidence validation/upload, and logout cleanup.');
+ console.log('PASS: DA leadership gate, subject-only dossier, search-first selection, explicit selection and cleared stale identity, rule links, escaped private records, evidence validation/upload, and logout cleanup.');
 })().catch(e=>{console.error(e);process.exitCode=1;});

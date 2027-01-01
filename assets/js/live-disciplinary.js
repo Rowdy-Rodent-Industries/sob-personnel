@@ -9,13 +9,13 @@ window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
  const link=(url,label)=>{try{const u=new URL(url);if(u.protocol==='https:')return '<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc(label)+'</a>';}catch{}return '';};
  const sectionName=id=>sections.find(s=>s[0]===id)?.[1]||id;
  const ruleLink=id=>link(constitution+'#'+id,sectionName(id));
- let leadership=false,active=false,epoch=0,session=0,cases=[],term='',busy=false,requestId=null;
+ let leadership=false,active=false,epoch=0,session=0,cases=[],term='',busy=false,requestId=null,selectedMemberId=null;
  const mime=new Set(['image/png','image/jpeg','image/webp','image/gif']);
  const visible=id=>leadership||getSnapshot()?.access?.self===id;
  const uuid=()=>crypto.randomUUID();
  function message(s){const m=$('da-message');if(m)m.textContent=s;}
  function clear(){session++;leadership=false;close();}
- function close(){epoch++;active=false;busy=false;cases=[];term='';requestId=null;}
+ function close(){epoch++;active=false;busy=false;cases=[];term='';requestId=null;selectedMemberId=null;}
  async function access(){
    const token=session;leadership=false;
    try{const r=await rpc('access',{});if(token===session)leadership=r.leadership===true;}catch{}
@@ -38,16 +38,44 @@ window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
    try{const r=await rpc('dossier',{id});if(token!==session||!getSnapshot()||!visible(id))return '';return panel('Disciplinary actions · private',(r.cases||[]).map(c=>caseMarkup(c)).join('')||'<p class="muted small">No disciplinary actions recorded.</p>');}
    catch{return '';}
  }
- function choices(value=''){
+ // The member picker searches the already-authorized personnel snapshot.
+ const memberLabel=p=>[p.name,p.personnel_number,p.commando_number?'Commando #'+p.commando_number:'', ['Discharged','Retired'].includes(p.status)?'Archived':''].filter(Boolean).join(' · ');
+ function memberMatches(value){
    const q=value.trim().toLowerCase();
-   return '<option value="">Select personnel</option>'+getSnapshot().personnel.filter(p=>[p.name,p.personnel_number,p.commando_number].join(' ').toLowerCase().includes(q)).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name+' · '+p.personnel_number+(p.status==='Discharged'?' · Archived':''))+'</option>').join('');
+   if(!q)return [];
+   return (getSnapshot()?.personnel||[]).filter(p=>
+     [p.name,p.personnel_number,p.commando_number].some(v=>String(v??'').toLowerCase().includes(q))
+   ).sort((a,b)=>String(a.name).localeCompare(String(b.name))||String(a.personnel_number).localeCompare(String(b.personnel_number)));
+ }
+ function memberResults(value){
+   if(!value.trim())return '<p class="small muted">Start typing to find a member.</p>';
+   const matches=memberMatches(value);
+   if(!matches.length)return '<p class="small muted">No matching personnel.</p>';
+   return '<p class="small muted">'+matches.length+' matching member'+(matches.length===1?'':'s')+(matches.length>30?' · showing first 30; refine your search':'')+'</p>'+
+     '<div class="da-member-matches">'+matches.slice(0,30).map(p=>'<button type="button" class="da-member-match" data-da-member="'+esc(p.id)+'">'+esc(memberLabel(p))+'</button>').join('')+'</div>';
+ }
+ function selectedMember(){
+   return (getSnapshot()?.personnel||[]).find(p=>p.id===selectedMemberId);
+ }
+ function selectMember(id){
+   const p=(getSnapshot()?.personnel||[]).find(x=>x.id===id);
+   if(!p)return;
+   selectedMemberId=p.id;
+   $('da-person-search').value=p.name;
+   $('da-member-results').innerHTML='<div class="da-member-selected"><span><strong>Selected:</strong> '+esc(memberLabel(p))+'</span><button type="button" class="btn" data-da-clear-member>Change</button></div>';
+   $('da-person-search').focus();
+ }
+ function resetMember(){
+   selectedMemberId=null;
+   $('da-person-search').value='';
+   $('da-member-results').innerHTML=memberResults('');
  }
  function caseList(){
    const q=term.trim().toLowerCase();
    return cases.filter(c=>[number(c.da_number),c.name,c.personnel_number,c.level,c.rule_reference,sectionName(c.rule_section)].join(' ').toLowerCase().includes(q)).map(c=>caseMarkup(c,true)).join('')||'<p class="muted">No matching disciplinary actions.</p>';
  }
  function form(){return '<form id="da-form"><p class="small muted">DA number assigned automatically when saved. Only leadership and the subject can view this case.</p><div class="personnel-fields">'+
-  '<label>Find personnel<input id="da-person-search" type="search" placeholder="Name, Clone ID or Commando #"></label><label>Member<select id="da-person" required>'+choices()+'</select></label>'+
+  '<div class="da-member-picker"><label for="da-person-search">Find personnel<input id="da-person-search" type="search" autocomplete="off" placeholder="Name, Clone ID or Commando #" aria-describedby="da-member-results"></label><div id="da-member-results" aria-live="polite">'+memberResults('')+'</div></div>'+
   '<label>Level<select id="da-level" required><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option></select></label>'+
   '<label>Constitution section<select id="da-section">'+sections.map(s=>'<option value="'+s[0]+'">'+esc(s[1])+'</option>').join('')+'</select></label>'+
   '<label>Rule number / reference<input id="da-rule" required maxlength="500" placeholder="e.g. General Rules 3"></label></div>'+
@@ -79,8 +107,14 @@ window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
  }
  document.addEventListener('input',e=>{
    if(!active)return;
-   if(e.target.id==='da-person-search'){const s=$('da-person'),selected=s.value;s.innerHTML=choices(e.target.value);if(Array.from(s.options).some(o=>o.value===selected))s.value=selected;}
+   if(e.target.id==='da-person-search'&&!busy){selectedMemberId=null;$('da-member-results').innerHTML=memberResults(e.target.value);}
    if(e.target.id==='da-register-search'){term=e.target.value;$('da-register-list').innerHTML=caseList();}
+ });
+ document.addEventListener('keydown',e=>{
+   if(active&&e.target.id==='da-person-search'&&e.key==='Enter'){
+     e.preventDefault();
+     $('da-member-results').querySelector('[data-da-member]')?.focus();
+   }
  });
  document.addEventListener('change',e=>{if(active&&e.target.id==='da-section')$('da-constitution').innerHTML=ruleLink(e.target.value)+' · '+link(source,'Constitution source');});
  document.addEventListener('submit',async e=>{
@@ -89,23 +123,28 @@ window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
    try{validateFiles(files);}catch(err){message(err.message);return;}
    const links=$('da-links').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
    if(links.length>10||links.some(x=>!link(x,'link')||x.length>2000||/\s/.test(x))){message('Enter up to 10 valid HTTPS evidence links.');return;}
-   if(!$('da-person').value){message('Select a member.');return;}
-   busy=true;const submit=e.target.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
+   const member=selectedMember();if(!member){message('Choose a member from the search results.');$('da-person-search').focus();return;}
+   busy=true;const submit=e.target.querySelector('button[type="submit"]');if(submit)submit.disabled=true;$('da-person-search').disabled=true;
    try{
     requestId=requestId||uuid();
-    const r=await rpc('create',{id:requestId,personnel_id:$('da-person').value,level:Number($('da-level').value),rule_section:$('da-section').value,rule_reference:$('da-rule').value,description:$('da-description').value,outcome:$('da-outcome').value,evidence_links:links});
+    const r=await rpc('create',{id:requestId,personnel_id:member.id,level:Number($('da-level').value),rule_section:$('da-section').value,rule_reference:$('da-rule').value,description:$('da-description').value,outcome:$('da-outcome').value,evidence_links:links});
     if(!r?.saved)throw Error('Save not confirmed.');
     if(token!==epoch||sessionToken!==session)return;
     requestId=null;
     const result=await uploadFiles(r.id,files,sessionToken);
     if(token!==epoch||sessionToken!==session)return;
-    e.target.reset();$('da-person').innerHTML=choices();$('da-constitution').innerHTML=ruleLink(sections[0][0])+' · '+link(source,'Constitution source');
+    e.target.reset();resetMember();$('da-constitution').innerHTML=ruleLink(sections[0][0])+' · '+link(source,'Constitution source');
     message(number(r.da_number)+' saved. '+(result.failed?result.failed+' image(s) failed to upload; use the case’s Upload evidence button to retry.':''));
     try{await reload(token);}catch{message(number(r.da_number)+' saved; refresh to view the register.');}
    }catch(err){if(token===epoch)message(err.message||'Save failed. Retry without leaving this form.');}
-   finally{if(token===epoch){busy=false;if(submit)submit.disabled=false;}}
+   finally{if(token===epoch){busy=false;if(submit)submit.disabled=false;$('da-person-search').disabled=false;}}
  });
  document.addEventListener('click',async e=>{
+   if(active&&leadership&&!busy){
+     const pick=e.target.closest('[data-da-member]');
+     if(pick){selectMember(pick.dataset.daMember);return;}
+     if(e.target.closest('[data-da-clear-member]')){resetMember();$('da-person-search').focus();return;}
+   }
    const download=e.target.closest('[data-da-download]');
    if(download&&getSnapshot()){
      const token=session;

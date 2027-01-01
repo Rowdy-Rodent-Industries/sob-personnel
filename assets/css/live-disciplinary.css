@@ -9,3 +9,10 @@
 .da-attach { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-top:12px; }
 #da-form label { display:flex; flex-direction:column; gap:6px; margin-bottom:10px; }
 #da-form textarea { width:100%; }
+
+/* Search-first member picker: native buttons support keyboard selection. */
+.da-member-picker { grid-column:1/-1; min-width:0; }
+.da-member-matches { display:grid; gap:5px; max-height:240px; overflow-y:auto; padding:4px; }
+.da-member-match { display:block; width:100%; text-align:left; padding:10px 12px; border:1px solid var(--line); border-radius:4px; background:rgba(45,84,104,.18); color:inherit; cursor:pointer; overflow-wrap:anywhere; }
+.da-member-match:hover,.da-member-match:focus-visible { border-color:#64c9df; background:rgba(45,84,104,.42); }
+.da-member-selected { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px 12px; border:1px solid #397b5b; border-radius:5px; background:#173b31; }
