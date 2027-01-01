@@ -8,7 +8,7 @@
   const content = $('live-content');
   const navigation = $('live-navigation');
   const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let client, editor, roleViews, records, attendance, command, calendar, memberMap, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', orbatGroup='', generation = 0;
+  let client, editor, roleViews, records, attendance, command, calendar, memberMap, disciplinary, selectedOperation=null, snapshot = null, page = 'home', query = '', statusFilter = 'Current personnel', groupFilter='', elementFilter='', orbatGroup='', generation = 0;
   const isAdmin=()=>snapshot?.access?.administrator===true;
   const selfId=()=>snapshot?.access?.self;
   const isLeader=()=>isAdmin()||snapshot?.access?.leadership===true;
@@ -252,13 +252,16 @@
   function render() {
     if(!snapshot) return;
     navigation.hidden=false;
-    if((page==='strikes'&&!(isAdmin()||snapshot.access.brigade))||(page==='dashboard'&&!isLeader())||(modules.includes(page)&&!allowedModule(page)))page='home';
-    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',map:'Member Map',shops:'S-Shops',dashboard:'Leadership dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment',attendance:'Attendance',strikes:'Brigade strike register'})[page];
+    if((page==='disciplinary'&&!disciplinary?.hasLeadership())||(page==='strikes'&&!(isAdmin()||snapshot.access.brigade))||(page==='dashboard'&&!isLeader())||(modules.includes(page)&&!allowedModule(page)))page='home';
+    $('live-page-name').textContent=({home:'Home',orbat:'ORBAT',personnel:'Personnel',leaderboard:'Leaderboard',map:'Member Map',shops:'S-Shops',dashboard:'Leadership dashboard',training:'Training',assessment:'FTX / Exams',awards:'Awards',recruitment:'Recruitment',attendance:'Attendance',strikes:'Brigade strike register',disciplinary:'Disciplinary actions'})[page];
     for(const key of ['home','orbat','personnel','leaderboard','map','shops','dashboard','attendance',...modules])$('nav-'+key).classList.toggle('active',key===page);
+    const daNav=$('nav-disciplinary');if(daNav){daNav.hidden=!disciplinary?.hasLeadership();daNav.classList.toggle('active',page==='disciplinary');}
     $('nav-dashboard').hidden=!isLeader();$('nav-roles').hidden=!isAdmin();
     for(const key of modules)$('nav-'+key).hidden=!allowedModule(key);
     $('nav-attendance').hidden=!isAttendanceLeader();
     for(const section of (navigation.querySelectorAll?.('.sidebar-section')||[]))section.hidden=!Array.from(section.querySelectorAll('.navitem')).some(item=>!item.hidden);
+    if(page==='disciplinary'){records?.close();attendance?.close();memberMap?.close();disciplinary?.open();return;}
+    disciplinary?.close();
     if(page==='map'){records?.close();attendance?.close();memberMap?.open();return;}
     memberMap?.close();
     if(page==='attendance'||page==='strikes'){records?.close();attendance?.open(page,selectedOperation);selectedOperation=null;return;}
@@ -270,7 +273,7 @@
   }
   function unavailable(msg) {
     generation++;
-    calendar?.clear();command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();
+    disciplinary?.clear();calendar?.clear();command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();
     snapshot=null;
     $('live-identity').textContent='';
     navigation.hidden=true;
@@ -279,7 +282,7 @@
   }
   async function load() {
     const request=++generation;
-    calendar?.clear();command?.reset();snapshot=null;navigation.hidden=true;
+    disciplinary?.clear();calendar?.clear();command?.reset();snapshot=null;navigation.hidden=true;
     content.innerHTML=panel('Checking access','<p class="muted">Requesting a verified database snapshot…</p>');
     if(!client){unavailable('Authentication library failed to load. Reload the page.');return;}
     try {
@@ -294,6 +297,7 @@
         unavailable('Member access or migration 005 could not be verified. No live data was loaded.');return;
       }
       snapshot=result.data;
+      if(disciplinary){await disciplinary.access();if(request!==generation)return;}
       if(!isAdmin())statusFilter='Current personnel';
       $('live-identity').textContent=isAdmin()?'Administrator':isLeader()?'Leadership':'Member';
       render();command?.loadInbox();calendar?.load();
@@ -314,7 +318,7 @@
     if(snapshot&&target.dataset.action==='dossier'){roleViews?.dossier(target.dataset.id);return;}
     if(snapshot&&target.dataset.action==='edit-person'&&canManage(snapshot.personnel.find(p=>p.id===target.dataset.id))){if(isAdmin())editor?.open(target.dataset.id);else roleViews?.leadEdit(target.dataset.id);return;}
     const selected=target.dataset.page||target.dataset.go;
-    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(modules.includes(selected)&&allowedModule(selected)))){if(selected==='map')roleViews?.close();page=selected;render();}
+    if(snapshot&&(['home','orbat','personnel','leaderboard','map','shops','attendance'].includes(selected)||(selected==='strikes'&&(isAdmin()||snapshot.access.brigade))||(selected==='dashboard'&&isLeader())||(selected==='disciplinary'&&disciplinary?.hasLeadership())||(modules.includes(selected)&&allowedModule(selected)))){if(selected==='map')roleViews?.close();page=selected;render();}
   });
   document.addEventListener('input',e=>{
     if(snapshot&&e.target.id==='live-search'){query=e.target.value;$('live-personnel-results').innerHTML=personnelRows(page==='dashboard');}
@@ -326,7 +330,7 @@
   });
   $('live-sign-out').addEventListener('click',async()=>{
     if(!client){window.location.href='./';return;}
-    generation++;calendar?.clear();command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();snapshot=null;navigation.hidden=true;
+    generation++;disciplinary?.clear();calendar?.clear();command?.reset();editor?.close();roleViews?.close();records?.close();attendance?.close();snapshot=null;navigation.hidden=true;
     $('live-identity').textContent='';
     content.innerHTML=panel('Signing out','<p>Clearing the local session…</p>');
     try {const result=await client.auth.signOut({scope:'local'});if(result.error)throw result.error;window.location.href='./';}
@@ -343,7 +347,11 @@
     rpc:async(action,data)=>{const result=await client.rpc('sob_manage_personnel',{p_action:action,p_data:data});
       if(result.error){const code=result.error.code;throw Error(code==='42883'||code==='PGRST202'?'Personnel management migration 004 is not installed.':code==='23505'?'Name, number, account or billet is already in use.':code==='42501'?'Administrator access required.':result.error.message||'Database request failed.');}return result.data;},
     onSaved:async()=>{page='personnel';await load();}});
-  if(window.SOBRoleViews)roleViews=window.SOBRoleViews({getSnapshot:()=>snapshot,esc,elementName,rpc:async(action,data)=>{const result=await client.rpc('sob_role_portal',{p_action:action,p_data:data});if(result.error)throw Error(result.error.message||'Request denied.');return result.data;},refresh:load,progress:async id=>{const res=await client.rpc('sob_records',{p_action:'progress',p_data:{id}});return res.error?null:res.data;}});
+  if(window.SOBDisciplinary&&client)disciplinary=window.SOBDisciplinary({getSnapshot:()=>snapshot,content,esc,
+    rpc:async(action,data)=>{const r=await client.rpc('sob_disciplinary_portal',{p_action:action,p_data:data});if(r.error)throw Error(r.error.message||'DA request denied');return r.data;},
+    storage:{upload:async(path,file)=>{const r=await client.storage.from('sob-da-evidence').upload(path,file,{upsert:false,contentType:file.type});if(r.error)throw Error('Evidence upload failed');},download:async path=>{const r=await client.storage.from('sob-da-evidence').download(path);if(r.error)throw Error('Evidence access denied');return r.data;}}
+  });
+  if(window.SOBRoleViews)roleViews=window.SOBRoleViews({getSnapshot:()=>snapshot,esc,elementName,rpc:async(action,data)=>{const result=await client.rpc('sob_role_portal',{p_action:action,p_data:data});if(result.error)throw Error(result.error.message||'Request denied.');return result.data;},refresh:load,disciplinary:id=>disciplinary?.dossier(id),progress:async id=>{const res=await client.rpc('sob_records',{p_action:'progress',p_data:{id}});return res.error?null:res.data;}});
   if(window.SOBLiveRecords)records=window.SOBLiveRecords({getSnapshot:()=>snapshot,content,esc,elementName,
     call:async(module,action,data)=>{const result=await client.rpc(module==='recruitment'?'sob_recruitment':'sob_records',{p_action:action,p_data:data});
       if(result.error)throw Error(result.error.code==='23505'?'That record is already reserved or exists.':result.error.message||'Database request failed.');return result.data;},refresh:load});

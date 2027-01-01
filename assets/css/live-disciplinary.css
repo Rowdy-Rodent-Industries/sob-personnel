@@ -1,0 +1,11 @@
+.da-case { border:1px solid var(--line); border-left:3px solid #698799; border-radius:6px; padding:16px; margin:12px 0; }
+.da-case h4 { margin:14px 0 4px; font-size:13px; color:var(--muted); }
+.da-text { white-space:pre-wrap; overflow-wrap:anywhere; margin:0 0 8px; }
+.da-links { overflow-wrap:anywhere; padding-left:20px; }
+.da-level { border:1px solid #72889b; border-radius:4px; padding:3px 9px; white-space:nowrap; }
+.da-level-1 { color:#d9e7fa; background:#284056; }
+.da-level-2 { color:#ffe3a0; background:#513d24; border-color:#a67d38; }
+.da-level-3 { color:#ffd0d0; background:#572a33; border-color:#a65b64; }
+.da-attach { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-top:12px; }
+#da-form label { display:flex; flex-direction:column; gap:6px; margin-bottom:10px; }
+#da-form textarea { width:100%; }

@@ -1,0 +1,127 @@
+'use strict';
+window.SOBDisciplinary=({getSnapshot,content,esc,rpc,storage})=>{
+ const $=id=>document.getElementById(id);
+ const sections=[['general-rules','General Rules'],['gamemaster-rules','Gamemaster Rules'],['teamspeakdiscord-rules','Teamspeak / Discord Rules'],['guest-rules','Guest Rules'],['leadership-rules','Leadership Rules'],['sob-strike-system','SOB Strike System'],['reserves','Reserves'],['skirmish-rules','Skirmish Rules']];
+ const constitution='https://rowdy-rodent-industries.github.io/sob-docs/community/sob-constitution/';
+ const source='https://github.com/Rowdy-Rodent-Industries/sob-docs/blob/main/community/sob-constitution.md';
+ const number=n=>'DA-'+String(n).padStart(6,'0');
+ const panel=(t,b)=>'<section class="panel"><div class="panelheader"><h2>'+esc(t)+'</h2></div>'+b+'</section>';
+ const link=(url,label)=>{try{const u=new URL(url);if(u.protocol==='https:')return '<a href="'+esc(u.href)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+esc(label)+'</a>';}catch{}return '';};
+ const sectionName=id=>sections.find(s=>s[0]===id)?.[1]||id;
+ const ruleLink=id=>link(constitution+'#'+id,sectionName(id));
+ let leadership=false,active=false,epoch=0,session=0,cases=[],term='',busy=false,requestId=null;
+ const mime=new Set(['image/png','image/jpeg','image/webp','image/gif']);
+ const visible=id=>leadership||getSnapshot()?.access?.self===id;
+ const uuid=()=>crypto.randomUUID();
+ function message(s){const m=$('da-message');if(m)m.textContent=s;}
+ function clear(){session++;leadership=false;close();}
+ function close(){epoch++;active=false;busy=false;cases=[];term='';requestId=null;}
+ async function access(){
+   const token=session;leadership=false;
+   try{const r=await rpc('access',{});if(token===session)leadership=r.leadership===true;}catch{}
+   return leadership;
+ }
+ const hasLeadership=()=>leadership;
+ function caseMarkup(c,register=false){
+   const files=(c.files||[]).map(f=>'<button type="button" class="btn" data-da-download="'+esc(f.path)+'">Download '+esc(f.name)+'</button>').join(' ');
+   const links=(c.evidence_links||[]).map(u=>'<li>'+link(u,u)+'</li>').join('');
+   return '<article class="da-case"><div class="row between"><strong>'+esc(number(c.da_number))+(register?' · '+esc(c.name)+' · '+esc(c.personnel_number):'')+'</strong><span class="da-level da-level-'+esc(c.level)+'">Level '+esc(c.level)+'</span></div>'+
+      '<p class="small muted">'+esc(String(c.recorded_at||'').slice(0,10))+'</p>'+
+      '<p><strong>Rule:</strong> '+ruleLink(c.rule_section)+' · '+esc(c.rule_reference)+'</p>'+
+      '<h4>Description</h4><p class="da-text">'+esc(c.description)+'</p><h4>Result</h4><p class="da-text">'+esc(c.outcome)+'</p>'+
+      '<h4>Evidence</h4>'+(links?'<ul class="da-links">'+links+'</ul>':'')+(files||(!links?'<p class="small muted">No attachments or links.</p>':''))+
+      (register?'<div class="da-attach"><label>Add evidence images<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple id="da-files-'+esc(c.id)+'"></label><button type="button" class="btn" data-da-attach="'+esc(c.id)+'">Upload evidence</button></div>':'')+'</article>';
+ }
+ async function dossier(id){
+   if(!visible(id))return '';
+   const token=session;
+   try{const r=await rpc('dossier',{id});if(token!==session||!getSnapshot()||!visible(id))return '';return panel('Disciplinary actions · private',(r.cases||[]).map(c=>caseMarkup(c)).join('')||'<p class="muted small">No disciplinary actions recorded.</p>');}
+   catch{return '';}
+ }
+ function choices(value=''){
+   const q=value.trim().toLowerCase();
+   return '<option value="">Select personnel</option>'+getSnapshot().personnel.filter(p=>[p.name,p.personnel_number,p.commando_number].join(' ').toLowerCase().includes(q)).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name+' · '+p.personnel_number+(p.status==='Discharged'?' · Archived':''))+'</option>').join('');
+ }
+ function caseList(){
+   const q=term.trim().toLowerCase();
+   return cases.filter(c=>[number(c.da_number),c.name,c.personnel_number,c.level,c.rule_reference,sectionName(c.rule_section)].join(' ').toLowerCase().includes(q)).map(c=>caseMarkup(c,true)).join('')||'<p class="muted">No matching disciplinary actions.</p>';
+ }
+ function form(){return '<form id="da-form"><p class="small muted">DA number assigned automatically when saved. Only leadership and the subject can view this case.</p><div class="personnel-fields">'+
+  '<label>Find personnel<input id="da-person-search" type="search" placeholder="Name, Clone ID or Commando #"></label><label>Member<select id="da-person" required>'+choices()+'</select></label>'+
+  '<label>Level<select id="da-level" required><option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option></select></label>'+
+  '<label>Constitution section<select id="da-section">'+sections.map(s=>'<option value="'+s[0]+'">'+esc(s[1])+'</option>').join('')+'</select></label>'+
+  '<label>Rule number / reference<input id="da-rule" required maxlength="500" placeholder="e.g. General Rules 3"></label></div>'+
+  '<p id="da-constitution">'+ruleLink(sections[0][0])+' · '+link(source,'Constitution source')+'</p>'+
+  '<label>Description of what happened<textarea id="da-description" rows="5" required maxlength="10000"></textarea></label>'+
+  '<label>Evidence links (optional, one HTTPS link per line)<textarea id="da-links" rows="3" placeholder="https://…" maxlength="20000"></textarea></label>'+
+  '<label>Evidence images (optional, PNG/JPEG/WebP/GIF, max 10 MB each)<input id="da-images" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple></label>'+
+  '<label>Result of DA<textarea id="da-outcome" required rows="4" maxlength="10000"></textarea></label>'+
+  '<div class="actions"><button type="submit" class="btn primary">Log DA</button></div></form>';}
+ async function reload(token){
+   const r=await rpc('register',{});if(!active||token!==epoch)return;cases=r.cases||[];
+   if($('da-register-list'))$('da-register-list').innerHTML=caseList();
+ }
+ async function open(){
+   close();if(!leadership)return;active=true;const token=epoch;
+   content.innerHTML='<div class="pagehead"><h1>Disciplinary actions</h1></div><p class="live-error" id="da-message" role="status"></p>'+
+    panel('Log disciplinary action',form())+panel('DA register','<label>Search cases<input id="da-register-search" type="search" placeholder="DA number, name, rule or level"></label><div id="da-register-list"><p>Loading…</p></div>');
+   try{await reload(token);}catch(e){if(active&&token===epoch)message(e.message||'Unable to load register.');}
+ }
+ function validateFiles(files){if(files.length>10)throw Error('Upload at most 10 images at a time.');for(const f of files)if(!mime.has(f.type)||f.size>10485760||!f.size)throw Error('Use PNG, JPEG, WebP or GIF images no larger than 10 MB each.');}
+ async function uploadFiles(id,files,token){
+   let uploaded=0,failed=0;
+   for(const f of files){
+     if(token!==session||!leadership||!getSnapshot())break;
+     const safe=f.name.replace(/[^A-Za-z0-9_.-]/g,'_').slice(0,150)||'image';
+     try{await storage.upload(id+'/'+uuid()+'_'+safe,f);uploaded++;}catch{failed++;}
+   }
+   return {uploaded,failed};
+ }
+ document.addEventListener('input',e=>{
+   if(!active)return;
+   if(e.target.id==='da-person-search'){const s=$('da-person'),selected=s.value;s.innerHTML=choices(e.target.value);if(Array.from(s.options).some(o=>o.value===selected))s.value=selected;}
+   if(e.target.id==='da-register-search'){term=e.target.value;$('da-register-list').innerHTML=caseList();}
+ });
+ document.addEventListener('change',e=>{if(active&&e.target.id==='da-section')$('da-constitution').innerHTML=ruleLink(e.target.value)+' · '+link(source,'Constitution source');});
+ document.addEventListener('submit',async e=>{
+   if(e.target.id!=='da-form'||!active||!leadership)return;e.preventDefault();if(busy)return;
+   const token=epoch,sessionToken=session,files=Array.from($('da-images').files||[]);
+   try{validateFiles(files);}catch(err){message(err.message);return;}
+   const links=$('da-links').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+   if(links.length>10||links.some(x=>!link(x,'link')||x.length>2000||/\s/.test(x))){message('Enter up to 10 valid HTTPS evidence links.');return;}
+   if(!$('da-person').value){message('Select a member.');return;}
+   busy=true;const submit=e.target.querySelector('button[type="submit"]');if(submit)submit.disabled=true;
+   try{
+    requestId=requestId||uuid();
+    const r=await rpc('create',{id:requestId,personnel_id:$('da-person').value,level:Number($('da-level').value),rule_section:$('da-section').value,rule_reference:$('da-rule').value,description:$('da-description').value,outcome:$('da-outcome').value,evidence_links:links});
+    if(!r?.saved)throw Error('Save not confirmed.');
+    if(token!==epoch||sessionToken!==session)return;
+    requestId=null;
+    const result=await uploadFiles(r.id,files,sessionToken);
+    if(token!==epoch||sessionToken!==session)return;
+    e.target.reset();$('da-person').innerHTML=choices();$('da-constitution').innerHTML=ruleLink(sections[0][0])+' · '+link(source,'Constitution source');
+    message(number(r.da_number)+' saved. '+(result.failed?result.failed+' image(s) failed to upload; use the case’s Upload evidence button to retry.':''));
+    try{await reload(token);}catch{message(number(r.da_number)+' saved; refresh to view the register.');}
+   }catch(err){if(token===epoch)message(err.message||'Save failed. Retry without leaving this form.');}
+   finally{if(token===epoch){busy=false;if(submit)submit.disabled=false;}}
+ });
+ document.addEventListener('click',async e=>{
+   const download=e.target.closest('[data-da-download]');
+   if(download&&getSnapshot()){
+     const token=session;
+     try{const blob=await storage.download(download.dataset.daDownload);if(token!==session||!getSnapshot())return;
+       const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=download.dataset.daDownload.split('/').at(-1).slice(37);a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+     }catch{if(token===session)window.alert('Unable to download evidence. Access may have changed.');}
+     return;
+   }
+   const button=e.target.closest('[data-da-attach]');
+   if(!button||!active||!leadership||busy)return;
+   const id=button.dataset.daAttach;if(!cases.some(c=>c.id===id))return;
+   const files=Array.from($('da-files-'+id)?.files||[]);if(!files.length){message('Select one or more evidence images.');return;}
+   const token=epoch,sessionToken=session;busy=true;button.disabled=true;
+   try{validateFiles(files);const r=await uploadFiles(id,files,sessionToken);if(token===epoch){await reload(token);message(r.uploaded+' image(s) uploaded.'+(r.failed?' '+r.failed+' failed; retry the failed images.':''));}}
+   catch(err){if(token===epoch)message(err.message||'Upload failed.');}
+   finally{if(token===epoch){busy=false;button.disabled=false;}}
+ });
+ return {access,hasLeadership,open,close,clear,dossier};
+};
