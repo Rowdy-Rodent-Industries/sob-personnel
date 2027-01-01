@@ -5,7 +5,8 @@ const get=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textCont
 const window={confirm:()=>true};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../assets/js/role-views.js'),'utf8'),{window,document:{getElementById:get,addEventListener(e,f){events[e]=f;}}});
 const snapshot={access:{scope_elements:['sq'],administrator:false,brigade:false},elements:[{id:'sob',kind:'brigade',name:'SOB'},{id:'arca',kind:'company',name:'Arca',parent_id:'sob'},{id:'sq',kind:'squad',name:'Squad',parent_id:'arca'},{id:'other',kind:'squad',name:'Other',parent_id:'arca'}],billet_slots:[{id:'one',element_id:'sq',title:'Trooper',seat_number:1},{id:'two',element_id:'other',title:'CO',seat_number:1}],personnel:[{id:'a',name:'Alice',personnel_number:'0001',rank:'Recruit',status:'Active',can_manage:true, etc:0},{id:'b',name:'Bob',personnel_number:'0002',status:'Active',can_manage:false}]};
-const editor=window.SOBRoleViews({getSnapshot:()=>snapshot,esc:x=>String(x??'').replaceAll('<','&lt;'),elementName:id=>id,refresh:async()=>{},rpc:async(action,data)=>{calls.push({action,data});if(action==='lead_detail')return {rank_id:'recruit',status:'Active',revision:'2026-01-01',ranks:[{id:'recruit',name:'Recruit'}]};if(action==='roles')return {linked:[{personnel_id:'a',name:'Alice',number:'0001'},{personnel_id:'b',name:'Bob',number:'0002'}],grants:[]};if(action==='reserve_requests')return {eligible:true,own:[],pending:[{id:'r1',name:'Bob',number:'0002',state:'Pending',reason:'<reason>'}]};if(action==='dossier')return {training:[],awards:[{name:'Republic Cross',date:'2026-01-01'}],assessments:[{name:'Passed test',result:'Passed'}],history:[]};return {saved:true};}});
+let progression={service_stars:['Bronze Service Star','Silver Service Star','bronze service star']};
+const editor=window.SOBRoleViews({getSnapshot:()=>snapshot,esc:x=>String(x??'').replaceAll('<','&lt;'),elementName:id=>id,refresh:async()=>{},progress:async()=>progression,rpc:async(action,data)=>{calls.push({action,data});if(action==='lead_detail')return {rank_id:'recruit',status:'Active',revision:'2026-01-01',ranks:[{id:'recruit',name:'Recruit'}]};if(action==='roles')return {linked:[{personnel_id:'a',name:'Alice',number:'0001'},{personnel_id:'b',name:'Bob',number:'0002'}],grants:[]};if(action==='reserve_requests')return {eligible:true,own:[],pending:[{id:'r1',name:'Bob',number:'0002',state:'Pending',reason:'<reason>'}]};if(action==='dossier')return {training:[],awards:[{name:'Republic Cross',date:'2026-01-01'},{name:'Bronze Service Star',date:'2025-07-01'},{name:'Silver Service Star',date:'2026-01-01'},{name:'Gold Service Star',date:'2026-07-01'}],assessments:[{name:'Passed test',result:'Passed'}],history:[]};return {saved:true};}});
 const ready=()=>new Promise(r=>setImmediate(r));
 (async()=>{
  await editor.leadEdit('b');assert.equal(calls.length,0);
@@ -15,6 +16,21 @@ const ready=()=>new Promise(r=>setImmediate(r));
  events.change({target:{id:'lead-element',value:'sq'}});
  assert.match(get('lead-slot').innerHTML,/one/);assert.doesNotMatch(get('lead-slot').innerHTML,/two/);
  await editor.dossier('b');assert.match(get('role-dialog-body').innerHTML,/Passed test/);assert.match(get('role-dialog-body').innerHTML,/award-badge award-ribbon-/);assert.match(get('role-dialog-body').innerHTML,/Republic Cross/);
+ // Automatic stars match the Awards tab and appear once per earned tier.
+ const awards=get('role-dialog-body').innerHTML;
+ assert.equal((awards.match(/Bronze Service Star/gi)||[]).length,1);
+ assert.equal((awards.match(/Silver Service Star/gi)||[]).length,1);
+ assert.equal((awards.match(/award-badge award-star/g)||[]).length,2);
+ assert.equal((awards.match(/award-badge award-ribbon-/g)||[]).length,1);
+ assert.match(awards,/award-star"><span class="award-emblem" aria-hidden="true">★/);
+ assert.doesNotMatch(awards,/Gold Service Star/);
+ // Empty automatic list is authoritative; don't display old imported stars.
+ progression={service_stars:[]};await editor.dossier('b');
+ assert.doesNotMatch(get('role-dialog-body').innerHTML,/Service Star/);
+ // If progression fails, preserve stored awards with correct star emblems.
+ progression=null;await editor.dossier('b');
+ assert.equal((get('role-dialog-body').innerHTML.match(/award-badge award-star/g)||[]).length,3);
+ assert.match(get('role-dialog-body').innerHTML,/Republic Cross/);
  await editor.roles();assert.match(get('role-dialog-body').innerHTML,/Grant role/);assert.match(get('role-dialog-body').innerHTML,/S-Shop Lead/);
  events.input({target:{id:'grant-person-search',value:'0001'}});assert.match(get('grant-person').innerHTML,/Alice/);assert.doesNotMatch(get('grant-person').innerHTML,/Bob/);
  get('grant-person').value='a';
@@ -28,6 +44,6 @@ const ready=()=>new Promise(r=>setImmediate(r));
  get('reserve-reason').value='Need time away';events.submit({target:{id:'reserve-request-form'},preventDefault(){}});await ready();assert.equal(calls.at(-1).action,'reserve_request');assert.equal(calls.at(-1).data.reason,'Need time away');
  snapshot.access.administrator=true;await editor.reserves();assert.match(get('role-dialog-body').innerHTML,/Approve reserves/);assert.match(get('role-dialog-body').innerHTML,/&lt;reason>/);
  get('reserve-note-r1').value='Reviewed';events.click({target:{closest:()=>({dataset:{roleAction:'reserve-approve',id:'r1'}})}});await ready();assert.equal(calls.at(-1).action,'reserve_decide');assert.equal(calls.at(-1).data.approve,true);
- console.log('PASS: scoped editor, out-of-scope UI prevention, dossier rendering, searchable batch role grants and reserve requests.');
+ console.log('PASS: scoped editor, out-of-scope UI prevention, dossier rendering, unique service stars with shared emblems, searchable batch role grants and reserve requests.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
 

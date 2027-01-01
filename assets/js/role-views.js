@@ -16,6 +16,25 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
     const palette=Array.from(String(name)).reduce((h,c)=>(h*31+c.charCodeAt(0))>>>0,0)%6;
     return '<span class="award-badge '+(star?'award-star':'award-ribbon-'+palette)+'"><span class="award-emblem" aria-hidden="true">'+(star?'★':'')+'</span><span class="award-badge-label">'+esc(name)+(date?'<small>'+esc(date)+'</small>':'')+'</span></span>';
   };
+  // The Awards tab treats service stars as automatic, not manual decorations.
+  // Historical stored awards can also contain stars, so never append both sources.
+  function dossierAwardBadges(awards,serviceStars){
+    const key=name=>String(name??'').trim().toLowerCase().replace(/\s+/g,' ');
+    const automatic=Array.isArray(serviceStars);
+    const stars=new Map();
+    for(const name of automatic?serviceStars:[]){
+      if(key(name)&&!stars.has(key(name)))stars.set(key(name),{name});
+    }
+    const medals=[];
+    for(const award of awards||[]){
+      const k=key(award.name);
+      if(/\bservice stars?$/.test(k)||stars.has(k)){
+        // Use stored stars only if the calculated progression response is unavailable.
+        if(!automatic&&!stars.has(k))stars.set(k,award);
+      }else medals.push(awardBadge(award.name,award.date||''));
+    }
+    return medals.concat([...stars.values()].map(x=>awardBadge(x.name,x.date||'',true))).join('');
+  }
   function close(){epoch++;busy=false;detail=null;roleData=null;personId=null;roleSelected.clear();roleScopes.clear();reserveData=null;if(dialog().open)dialog().close();body().innerHTML='';}
   function open(title){close();$('role-dialog-title').textContent=title;body().innerHTML='<p>Loading…</p>';dialog().showModal();return ++epoch;}
   function fail(e,request){if(request===epoch)body().innerHTML='<p class="live-error">'+esc(e.message||'Unable to load.')+'</p>';}
@@ -31,7 +50,7 @@ window.SOBRoleViews = function({rpc,getSnapshot,esc,elementName,refresh,progress
         (id===snapshot().access.self?panel('Reserve status','<button type="button" class="btn" data-role-action="reserves">Request reserves / view status</button>'):'')+
         (id===snapshot().access.self?panel('My location','<p class="small muted">Set your optional city for the community map. Your name and dossier details are never shown on map markers.</p><button type="button" class="btn" data-go="map">Edit my map location</button>'):'')+
         panel('Operations attended','<p><strong>'+esc(d.operation_count??0)+'</strong> verified operations attended (Present, Late or Partial).</p>')+
-        panel('Qualifications',rows(d.training,title))+panel('Awards','<div class="award-badges dossier-awards">'+((d.awards||[]).map(x=>awardBadge(x.name,x.date||'')).concat((pathway?.service_stars||[]).map(x=>awardBadge(x,'',true))).join('')||'<p class="muted small">No awards recorded.</p>')+'</div>')+
+        panel('Qualifications',rows(d.training,title))+panel('Awards','<div class="award-badges dossier-awards">'+(dossierAwardBadges(d.awards,pathway?.service_stars)||'<p class="muted small">No awards recorded.</p>')+'</div>')+
         (pathway?.spec?panel('Specialization progression · '+pathway.spec,
           (pathway.requirements||[]).map(x=>'<div class="live-seat">'+esc(x.name)+'<span>'+ (x.passed?'Passed':'Pending')+'</span></div>').join('')+
           '<div class="live-seat">'+(pathway.spec==='Warden'?'Billeted into Warden':'Billeted into a squad')+'<span>'+(pathway.billeted?'Complete':'Pending')+'</span></div>'+
