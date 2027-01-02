@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
 (async()=>{
- const {commands,commandInput,safeChoices,notificationMessage,publicError,verifySignature,verifyWorkerSignature}=await import('../integration/discord/commands.mjs');
+ const {commands,commandInput,safeChoices,notificationMessage,publicError,verifySignature,verifyWorkerSignature,verifyGatewaySignature}=await import('../integration/discord/commands.mjs');
  const guild='100000000000000001',app='100000000000000002',actor='100000000000000003',id='100000000000000004';
  const interaction=(name,options,type=2)=>({type,id,guild_id:guild,application_id:app,member:{user:{id:actor}},data:{name,options}});
  const value=(name,value,focused=false)=>({type:3,name,value,focused});
@@ -34,5 +34,13 @@ const assert=require('node:assert/strict'),{webcrypto}=require('node:crypto');
  assert.equal(await verifyWorkerSignature(workerSecret,mac,stamp,Date.now(),webcrypto.subtle),true);
  assert.equal(await verifyWorkerSignature(workerSecret,mac,stamp,Date.now()+300000,webcrypto.subtle),false);
  assert.equal(await verifyWorkerSignature('different-test-worker-key-'.repeat(3),mac,stamp,Date.now(),webcrypto.subtle),false);
+ const gatewaySecret='test-only-gateway-key-'.repeat(3);
+ const gatewayKey=await webcrypto.subtle.importKey('raw',new TextEncoder().encode(gatewaySecret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const gatewayMac=Buffer.from(await webcrypto.subtle.sign('HMAC',gatewayKey,new TextEncoder().encode('sob-discord-gateway:'+stamp+':'+raw))).toString('hex');
+ assert.equal(await verifyGatewaySignature(gatewaySecret,gatewayMac,stamp,raw,Date.now(),webcrypto.subtle),true);
+ assert.equal(await verifyGatewaySignature(gatewaySecret,gatewayMac,stamp,raw+' ',Date.now(),webcrypto.subtle),false);
+ assert.equal(await verifyGatewaySignature(gatewaySecret,gatewayMac,stamp,raw,Date.now()+121000,webcrypto.subtle),false);
+ assert.equal(await verifyGatewaySignature(workerSecret,gatewayMac,stamp,raw,Date.now(),webcrypto.subtle),false);
+ assert.equal(await verifyGatewaySignature(gatewaySecret,mac,stamp,raw,Date.now(),webcrypto.subtle),false);
  console.log('PASS: seven guild slash commands, autocomplete, original actor identity, private errors, safe notifications, signature validation and replay window.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
