@@ -71,8 +71,9 @@ const choosePicker=(id,pid)=>get(id+'-suggestions').onclick({target:{closest:()=
  assert.equal(calls.at(-1).action,'accept');assert.equal(calls.at(-1).payload.walkthrough,true);
  await mod.open('recruitment');assert.match(content.innerHTML,/123abc456def/);assert.match(content.innerHTML,/independently verified/);
  get('confirm-return').checked=false;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).action,'queue');
- assert.match(content.innerHTML,/Replacement name/);get('return-name-return').value='BobReturned';get('confirm-return').checked=true;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).payload.identity_verified,true);assert.equal(calls.at(-1).payload.new_name,'BobReturned');
+ assert.match(content.innerHTML,/Replacement name/);get('return-name-return').value='BobReturned';get('return-number-return').value='0042';get('confirm-return').checked=true;events.click({target:{closest:()=>({dataset:{recAction:'accept',id:'return'}})}});await ready();assert.equal(calls.at(-1).payload.identity_verified,true);assert.equal(calls.at(-1).payload.new_name,'BobReturned');assert.equal(calls.at(-1).payload.new_number,'0042');
  console.log('PASS: live batch record selection, notes, scoped personnel, FTX/exam search and retained batch selection, history search, award checkboxes, returning dossier preview and recruiter acceptance.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
 
 

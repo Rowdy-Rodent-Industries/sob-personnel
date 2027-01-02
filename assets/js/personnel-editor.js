@@ -66,7 +66,7 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
       field('Assignment group',select('p-group',groupItems(),group))+
       field('Element / squad',select('p-element',elementItems(group),selectedElement))+
       field('Billet',select('p-billet',billetItems(selectedElement),p.billet_slot_id||''))+
-      '</fieldset>'+(archived?'<div class="personnel-private"><p class="small muted">Discharged and retired names can be reused. If the former name is taken, enter an available replacement to reinstate this same dossier.</p>'+field('Name on reinstatement',input('p-restore-name',p.name,'required maxlength="40"'))+'</div>':'')+'<div class="actions">'+buttons+'</div></form>'+
+      '</fieldset>'+(archived?'<div class="personnel-private"><p class="small muted">Discharged and retired names and Clone IDs can be reused. If either is taken, enter an available replacement to reinstate this same dossier.</p>'+field('Name on reinstatement',input('p-restore-name',p.name,'required maxlength="40"'))+field('Clone ID on reinstatement',input('p-restore-number',p.personnel_number,'required pattern="[0-9]{4}" maxlength="4" inputmode="numeric"'))+'</div>':'')+'<div class="actions">'+buttons+'</div></form>'+
       (mode==='edit'&&!archived?'<section class="personnel-private"><h3>Discord account · Administrator only</h3>'+
         (detail.discord_user_id?'<p class="small">Linked: '+esc(detail.discord_user_id)+'</p>':
           '<p class="small muted">The member must first sign in with Discord. Existing links cannot be overwritten.</p>'+field('Discord user ID',input('p-discord','','inputmode="numeric" maxlength="20"'))+'<button type="button" class="btn" data-person-action="link">Link account</button>')+
@@ -110,6 +110,9 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
       if(action==='reserve'&&!window.confirm('Approve reserves and release this billet?'))return;
       if(action==='restore'){
         data.new_name=val('p-restore-name').trim();
+        data.new_number=val('p-restore-number').trim();
+        if(!/^[0-9]{4}$/.test(data.new_number)){msg('Enter an available four-digit Clone ID for reinstatement.');return;}
+        if(snapshot().personnel.some(p=>p.id!==detail.person.id&&!['Discharged','Retired'].includes(p.status)&&p.personnel_number===data.new_number)){msg('That Clone ID is in use. Choose an available replacement.');return;}
         if(!data.new_name||data.new_name.length>40){msg('Enter an available name for reinstatement.');return;}
         if(snapshot().personnel.some(p=>p.id!==detail.person.id&&!['Discharged','Retired'].includes(p.status)&&String(p.name??'').trim().toLowerCase()===data.new_name.toLowerCase())){msg('That name is in use. Choose an available replacement.');return;}
         if(!window.confirm('Reinstate this member? Their previous billet will be restored only if vacant.'))return;
@@ -151,4 +154,5 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
   $('personnel-dialog').addEventListener('cancel',e=>{e.preventDefault();if(!busy)close();});
   return {open,close};
 };
+
 

@@ -44,14 +44,16 @@ const ready=()=>new Promise(r=>setImmediate(r));
  await ready();
  assert.equal(calls.at(-1).action,'link');assert.equal(calls.at(-1).data.revision,person.updated_at);
  assert.equal(saved,2);
- person.status='Discharged';snapshot.personnel.push({id:'new-holder',name:'Test',status:'Active'});
+ person.status='Discharged';snapshot.personnel.push({id:'new-holder',name:'Test',personnel_number:'0007',status:'Active'});
  await editor.open('p1');assert.match(get('personnel-dialog-body').innerHTML,/Name on reinstatement/);
- get('p-restore-name').value='Test';const prior=calls.length;
+ get('p-restore-name').value='Test';get('p-restore-number').value='0007';const prior=calls.length;
  events.click({target:{closest:()=>({dataset:{personAction:'restore'}})}});await ready();
- assert.equal(calls.length,prior);assert.match(get('personnel-message').textContent,/name is in use/i);
+ assert.equal(calls.length,prior);assert.match(get('personnel-message').textContent,/Clone ID is in use/i);
+ get('p-restore-number').value='0008';events.click({target:{closest:()=>({dataset:{personAction:'restore'}})}});await ready();assert.equal(calls.length,prior);assert.match(get('personnel-message').textContent,/name is in use/i);
  get('p-restore-name').value='TestReturned';
  events.click({target:{closest:()=>({dataset:{personAction:'restore'}})}});await ready();
- assert.equal(calls.at(-1).action,'restore');assert.equal(calls.at(-1).data.id,'p1');assert.equal(calls.at(-1).data.new_name,'TestReturned');assert.equal(saved,3);
+ assert.equal(calls.at(-1).action,'restore');assert.equal(calls.at(-1).data.id,'p1');assert.equal(calls.at(-1).data.new_name,'TestReturned');assert.equal(calls.at(-1).data.new_number,'0008');assert.equal(saved,3);
  console.log('PASS: editor catalogs, dependent selectors, occupied slot exclusion, create, leading zeros, admin-only account linking, revision and refresh.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
 
