@@ -66,7 +66,7 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
       field('Assignment group',select('p-group',groupItems(),group))+
       field('Element / squad',select('p-element',elementItems(group),selectedElement))+
       field('Billet',select('p-billet',billetItems(selectedElement),p.billet_slot_id||''))+
-      '</fieldset><div class="actions">'+buttons+'</div></form>'+
+      '</fieldset>'+(archived?'<div class="personnel-private"><p class="small muted">Discharged and retired names can be reused. If the former name is taken, enter an available replacement to reinstate this same dossier.</p>'+field('Name on reinstatement',input('p-restore-name',p.name,'required maxlength="40"'))+'</div>':'')+'<div class="actions">'+buttons+'</div></form>'+
       (mode==='edit'&&!archived?'<section class="personnel-private"><h3>Discord account · Administrator only</h3>'+
         (detail.discord_user_id?'<p class="small">Linked: '+esc(detail.discord_user_id)+'</p>':
           '<p class="small muted">The member must first sign in with Discord. Existing links cannot be overwritten.</p>'+field('Discord user ID',input('p-discord','','inputmode="numeric" maxlength="20"'))+'<button type="button" class="btn" data-person-action="link">Link account</button>')+
@@ -108,7 +108,12 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
         if(!window.confirm('Archive this member? Their billet will be released and their history preserved.'))return;
       }
       if(action==='reserve'&&!window.confirm('Approve reserves and release this billet?'))return;
-      if(action==='restore'&&!window.confirm('Reinstate this member? Their previous billet will be restored only if vacant.'))return;
+      if(action==='restore'){
+        data.new_name=val('p-restore-name').trim();
+        if(!data.new_name||data.new_name.length>40){msg('Enter an available name for reinstatement.');return;}
+        if(snapshot().personnel.some(p=>p.id!==detail.person.id&&!['Discharged','Retired'].includes(p.status)&&String(p.name??'').trim().toLowerCase()===data.new_name.toLowerCase())){msg('That name is in use. Choose an available replacement.');return;}
+        if(!window.confirm('Reinstate this member? Their previous billet will be restored only if vacant.'))return;
+      }
       if(action==='return'&&!window.confirm('Return this member to active, unbilleted status?'))return;
       if(action==='link'){
         data.discord_user_id=val('p-discord').trim();
@@ -146,3 +151,4 @@ window.SOBPersonnelEditor = function ({rpc, getSnapshot, onSaved, esc, elementNa
   $('personnel-dialog').addEventListener('cancel',e=>{e.preventDefault();if(!busy)close();});
   return {open,close};
 };
+

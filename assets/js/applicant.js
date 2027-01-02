@@ -4,7 +4,7 @@
  const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const sources=['Reddit','Mod Discord','Allied Discord','Friends','Instagram','YouTube','TikTok','Steam','Other'];
  let client,data,kind,step=1,busy=false,epoch=0;
- const values={name:'',number:'',company:'',spec:'',source:'',referral:'',details:''};
+ const values={name:'',number:'',company:'',spec:'',source:'',referral:'',details:'',new_name:''};
  const options=(items,value)=>'<option value="">Select…</option>'+items.map(x=>'<option value="'+esc(x.id)+'"'+(x.id===value?' selected':'')+'>'+esc(x.name)+'</option>').join('');
  const field=(name,label,html)=>'<label>'+esc(label)+html+'</label>';
  const input=(key,label,attrs='')=>field(key,label,'<input name="'+key+'" value="'+esc(values[key])+'" '+attrs+'>');
@@ -45,7 +45,7 @@
  function render(){
    if(!kind){start();return;}
    let body='',title='',max=kind==='Returning'?1:6;
-   if(kind==='Returning'){title='Existing / returning member';body='<p>Enter the name and number from your existing dossier. An administrator will verify your identity before connecting your account.</p>'+input('name','Personnel name','required maxlength="40"')+input('number','Existing four-digit Clone ID','required pattern="[0-9]{4}" maxlength="4" inputmode="numeric"')+field('details','Request details (existing member or returning to the unit)','<textarea name="details" required maxlength="2000" rows="4">'+esc(values.details)+'</textarea>');}
+   if(kind==='Returning'){title='Existing / returning member';body='<p>Enter the original name and number from your existing dossier. An administrator will verify your identity before connecting your account. If your former name has been claimed since discharge, choose an available replacement name.</p>'+input('name','Former / existing personnel name','required maxlength="40"')+input('number','Existing four-digit Clone ID','required pattern="[0-9]{4}" maxlength="4" inputmode="numeric"')+input('new_name','Replacement name (if your former name is taken)','maxlength="40"')+field('details','Request details (existing member or returning to the unit)','<textarea name="details" required maxlength="2000" rows="4">'+esc(values.details)+'</textarea>');}
    else if(step===1){title='Personnel information';body=input('name','Name','required maxlength="40"')+input('number','Desired four-digit number','required pattern="[0-9]{4}" maxlength="4" inputmode="numeric"')+select('company','Intended operation day',companies().map(c=>({id:c.id,name:dayNames[c.weekday]+' · '+c.name})))+select('spec','Intended specialization',['ARC','RC','JT','Warden'].map(x=>({id:x,name:x})));}
    else if(step===2){title='Eligibility';body='<h3>Operation times in your timezone</h3>'+list(companies().map(c=>c.name+' — '+localOp(c)))+check('age','I am at least 16 years old.')+check('exclusive','I am not sharing my billeted day with another unit.')+check('available','I can attend at least one of the listed operation slots when available.');}
    else if(step===3){title=values.spec+' progression';body='<p>You enter as an unbilleted Recruit. Complete the following after enlistment.</p>'+progression();}
@@ -71,4 +71,5 @@
  }catch(e){if(request!==epoch)return;content.innerHTML='<p class="live-error">'+esc(e.message)+'</p><div class="application-return"><a href="./" class="btn">Return to account</a></div>';}}
  init();
 })();
+
 
